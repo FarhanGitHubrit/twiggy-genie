@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -35,6 +35,8 @@
 <section id="workspace" hidden>
   <section id="chat" class="panel">
     <div class="bar"><h2>Chat with Genie</h2><span id="location"></span></div>
+    <div id="shortcuts"><button id="usual" type="button">My usual</button>
+      <button id="meal" type="button">Suggest a meal for now</button></div>
     <div id="messages" role="log" aria-live="polite">
       <div id="welcome"><span class="mark">✦</span><h1>What sounds good?</h1>
       <p>Tell me a dish, a budget or how soon you want to eat.</p></div>
@@ -51,6 +53,7 @@
   <aside class="panel">
     <div class="bar"><h2>Your cart</h2><span id="count"></span></div>
     <div id="lines"></div>
+    <p id="status" role="status" hidden></p>
     <div id="totals"></div>
     <button class="primary" id="preview" disabled>Review order</button>
     <p class="small">Edit quantities or swap dishes in chat. All orders are simulated.</p>

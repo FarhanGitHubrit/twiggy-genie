@@ -68,3 +68,6 @@ aside{max-height:calc(100dvh - 130px);overflow:auto}
   nav{gap:5px}nav button{padding:8px;font-size:13px}#chat>.bar{padding:14px}
   #welcome h1{font-size:29px}.row{gap:8px}#approval{font-size:14px}
 }
+#shortcuts{display:flex;gap:8px;padding:10px 16px;flex-wrap:wrap}
+#shortcuts button{font-size:13px;padding:7px 10px;border-radius:20px}
+#status{padding:12px;border-radius:10px;background:#f2eeff;color:#472583;font-weight:600}

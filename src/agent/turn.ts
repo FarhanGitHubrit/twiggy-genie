@@ -1,4 +1,6 @@
-﻿import type { Content, Part } from '@google/genai';
+import type { preferences } from '../services/preferences.ts';
+import { suggest } from './suggestions.ts';
+import type { Content, Part } from '@google/genai';
 import { modelParts, type Model } from './model.ts';
 import { Rejected, type Bridge, type Cart, type Emit } from './bridge.ts';
 import { affirmative, decline, catalogKeywords, combine, label, safeCart, servings, stated, type Rules } from './guards.ts';
@@ -11,7 +13,7 @@ const money=(n:number)=>'₹'+n.toFixed(2);
 const allowed=['search_restaurants','get_menu','view_cart','add_to_cart','preview_order','track_order','cancel_order'];
 
 export async function turn(state:Conversation,message:string,reply:number|undefined,bridge:Bridge,
-  model:Model,signal:AbortSignal,clock:()=>number,send:Emit) {
+  model:Model,signal:AbortSignal,clock:()=>number,send:Emit,city:string,history:()=>ReturnType<typeof preferences>) {
   const {call}=bridge;
   const prior=state.pending;
   const suggestion=state.suggestion;
@@ -101,6 +103,14 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
   const portions=cart.items.length===0 ? servings(message) : undefined;
   state.rules=combine(state.rules,requested);
   const rules=combine(cart.constraints,state.rules);
+  const usual=/\b(?:my usual|the usual|usually order|my favou?rite|my last (?:meal|order)|reorder|order again)\b/i.test(message)
+    && !/\b(?:cancel|track|status|where)\b/i.test(message);
+  if (usual || /^(?:suggest a meal for now|what should I eat(?: now)?|suggest (?:something|food) (?:right )?now)[?.!]?$/i.test(message)) {
+    const choice=await suggest(message,clock(),usual?history:undefined,call,cart,rules,city);
+    state.suggestion=choice.id;
+    state.choices=choice.id?[choice.id]:[];
+    return ask(choice.text);
+  }
   if (/^(?:make it|change (?:it|that) to|double it|add another)\b/i.test(message) && cart.items.length!==1)
     return ask('Which dish would you like to change?');
   const qty=message.trim().match(/^(?:please )?(?:make (?:that|it)|set (?:the )?quantity to|change (?:it|that) to)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)(?: please)?[.!]?$/i);

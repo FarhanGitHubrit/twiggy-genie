@@ -1,6 +1,7 @@
-﻿import { chat } from './chat.ts';
+import { chat } from './chat.ts';
 import { gemini, type Model } from '../agent/model.ts';
 import { mcpHttp } from '../mcp/http.ts';
+import { liveOrders } from './live.ts';
 import { commerce } from './commerce.ts';
 import { CommerceError } from '../services/catalog.ts';
 import express from 'express';
@@ -66,6 +67,7 @@ export function createApp(db: DatabaseSync, clock:()=>number = Date.now, model:M
   });
 
   app.post('/api/chat',chat(db,clock,model));
+  app.get('/api/orders/:id/events',liveOrders(db,clock));
   app.use('/api',commerce(db,clock));
   app.use(express.static('public'));
   const errorHandler: express.ErrorRequestHandler = (error,_req,res,_next) => {

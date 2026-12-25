@@ -321,3 +321,130 @@ test('requested serving count constrains unit prices and rejects a smaller unreq
   assert.equal(last(result,'cart').cart.items.length,0);
   assert.equal(count(),0);
 });
+
+import { meal } from '../src/agent/suggestions.ts';
+import { preferences } from '../src/services/preferences.ts';
+
+type Customer=Awaited<ReturnType<typeof fixture>>['a'];
+async function purchase(a:Customer,dish_id='safe'){
+  await a.write('cart/items',{dish_id,quantity:1});
+  const prompt=last(await a.chat('review cart'),'confirmation');
+  return last(await a.chat('yes',prompt.turn),'order').order_id as number;
+}
+
+test('IST boundaries and midnight are independent of server timezone',()=>{
+  for(const [time,expected] of Object.entries({'04:59':'dinner','05:00':'breakfast','10:59':'breakfast',
+    '11:00':'lunch','15:59':'lunch','16:00':'evening snack','18:59':'evening snack','19:00':'dinner','00:00':'dinner'}))
+    assert.equal(meal(Date.parse('2026-12-25T'+time+':00+05:30')),expected);
+});
+
+test('time suggestion uses eligible live catalog and requires separate consent',async t=>{
+  const {a,count,calls}=await fixture(t);
+  await a.write('profile',{budget:120});
+  const choice=await a.chat('Suggest a meal for now');
+  assert.match(answer(choice),/For (breakfast|lunch|evening snack|dinner) \(IST\): (Pulao|Dal|Rice)/);
+  assert.equal(last(choice,'cart').cart.items.length,0);
+  const preview=await a.chat('yes');
+  assert.ok(last(preview,'confirmation').total<=120);
+  assert.equal(count(),0);
+  assert.equal(calls.length,0);
+});
+
+test('usual is isolated, excludes cancelled orders and uses current prices before preview',async t=>{
+  const {a,user,db,calls,count}=await fixture(t);
+  const id=await purchase(a);
+  const b=await user();
+  assert.match(answer(await b.chat('my usual')),/no previous/);
+  db.exec("UPDATE dishes SET price_paise=13550 WHERE id='safe'");
+  assert.match(answer(await a.chat('my usual')), /From your history.*Pulao.*135\.50/);
+  assert.equal(last(await a.chat('yes'),'confirmation').total,135.5);
+  assert.equal(count(),1);
+  await a.write('orders/'+id+'/cancel',{});
+  assert.match(answer(await a.chat('my usual')),/no previous/);
+  assert.equal(calls.length,0);
+});
+
+test('memory ranks separate visits and allows a recent eligible choice',async t=>{
+  const {a,db,advance}=await fixture(t);
+  await purchase(a);
+  await purchase(a);
+  advance(100);
+  await purchase(a,'other');
+  const user=Number(db.prepare('SELECT user_id FROM orders LIMIT 1').get()!.user_id);
+  const first=preferences(db,user)[0];
+  assert.deepEqual([first.dish,first.frequency,first.visits],['safe',2,3]);
+  assert.match(answer(await a.chat('my usual')), /2 prior orders.*Pulao/);
+  assert.match(answer(await a.chat('reorder my last meal')), /1 prior order.*Rice/);
+});
+
+test('current budget, allergy, closure and diet override past orders',async t=>{
+  const {user,db,count}=await fixture(t);
+  const a=await user('nonveg',[]);
+  await purchase(a,'meat');
+  await a.write('profile',{diet:'veg'});
+  assert.doesNotMatch(answer(await a.chat('my usual')), /Grill/);
+  await purchase(a,'nut');
+  await a.write('profile',{allergens:['peanut']});
+  assert.doesNotMatch(answer(await a.chat('my usual')), /Chikki|Grill/);
+  await purchase(a);
+  await a.write('profile',{budget:115});
+  assert.doesNotMatch(answer(await a.chat('my usual')), /Pulao|Grill|Chikki/);
+  db.exec('UPDATE restaurants SET is_open=0');
+  assert.match(answer(await a.chat('my usual')),/No current options/);
+  assert.equal(count(),3);
+});
+
+function stream(base:string,id:number,token:string,last='',signal?:AbortSignal){
+  return fetch(base+'/api/orders/'+id+'/events',{signal:signal??AbortSignal.timeout(12000),
+    headers:{Authorization:'Bearer '+token,'Last-Event-ID':last}});
+}
+async function nextFrame(reader:ReadableStreamDefaultReader<Uint8Array>){
+  const {value,done}=await reader.read();
+  return done?'':new TextDecoder().decode(value);
+}
+
+test('SSE ownership, replacement, reconnect, deduplication and delivery',async t=>{
+  const {base,a,user,advance}=await fixture(t);
+  const id=await purchase(a);
+  const first=await stream(base,id,a.token);
+  assert.match(first.headers.get('content-type')!,/event-stream/);
+  const reader=first.body!.getReader();
+  assert.match(await nextFrame(reader),/PLACED/);
+  assert.equal((await stream(base,id,'bad')).status,401);
+  assert.equal((await stream(base,id,(await user()).token)).status,404);
+  const second=await stream(base,id,a.token,id+'-PLACED');
+  assert.match(await nextFrame(reader),/replaced/);
+  assert.equal(await nextFrame(reader),'');
+  const live=second.body!.getReader();
+  advance(31000);
+  assert.match(await nextFrame(live),/ACCEPTED/);
+  advance(90000);
+  assert.match(await nextFrame(live),/PREPARING/);
+  advance(10*60000);
+  assert.match(await nextFrame(live),/OUT_FOR_DELIVERY/);
+  advance(60*60000);
+  assert.match(await nextFrame(live),/DELIVERED/);
+  assert.equal(await nextFrame(live),'');
+  assert.equal(await (await stream(base,id,a.token,id+'-DELIVERED')).text(),'');
+});
+
+test('SSE disconnect, session expiry and cancellation terminate subscriptions',async t=>{
+  const {a,base,db,user}=await fixture(t);
+  const id=await purchase(a);
+  const stop=new AbortController();
+  const old=await stream(base,id,a.token,'',stop.signal);
+  await nextFrame(old.body!.getReader());
+  stop.abort();
+  const live=(await stream(base,id,a.token)).body!.getReader();
+  assert.match(await nextFrame(live),/PLACED/);
+  db.exec('UPDATE sessions SET expires_at=1');
+  assert.equal(await nextFrame(live),'');
+  assert.equal((await stream(base,id,a.token)).status,401);
+  const b=await user();
+  const other=await purchase(b);
+  const second=(await stream(base,other,b.token)).body!.getReader();
+  assert.match(await nextFrame(second),/PLACED/);
+  await b.write('orders/'+other+'/cancel',{});
+  assert.match(await nextFrame(second),/CANCELLED/);
+  assert.equal(await nextFrame(second),'');
+});

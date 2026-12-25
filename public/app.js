@@ -1,11 +1,11 @@
-﻿const $=id=>document.getElementById(id);
+const $=id=>document.getElementById(id);
 const money=value=>'₹'+Number(value).toFixed(2);
 const conversation_id=crypto.randomUUID();
 let token,signup=false,reply,busy=false,cart,profile;
 let idle;
 function resetIdle(){
   clearTimeout(idle);
-  if(token)idle=setTimeout(()=>{token=null;location.reload();},30*60*1000);
+  if(token)idle=setTimeout(()=>{watch?.abort();token=null;location.reload();},30*60*1000);
 }
 for(const name of ['keydown','pointerdown'])document.addEventListener(name,resetIdle);
 const labels={
@@ -24,7 +24,7 @@ function error(form,text){form.querySelector('.error').textContent=text;}
 async function api(path,body,method=body?'POST':'GET'){
   const res=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json',
     ...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body),redirect:'error'});
-  if (res.status===401 && token) {token=null;location.reload();throw Error('Session expired');}
+  if (res.status===401 && token) {watch?.abort();token=null;location.reload();throw Error('Session expired');}
   if (!res.ok) throw Error((await res.json()).error||'Request failed');
   return path==='chat'?res:res.json();
 }
@@ -48,7 +48,7 @@ function mode(create){
 }
 $('signup').onclick=()=>mode(true);
 $('login').onclick=()=>mode(false);
-$('logout').onclick=()=>{token=null;location.reload();};
+$('logout').onclick=()=>{watch?.abort();token=null;location.reload();};
 $('profileFields').append($('fields').content.cloneNode(true));
 function showProfile(data){
   profile=data;
@@ -128,7 +128,7 @@ async function send(message){
   clearApproval();
   $('message').value='';
   bubble(message,'bubble me');
-  for(const id of ['send','preview','profileBtn','yes','no'])$(id).disabled=true;
+  for(const id of ['send','preview','usual','meal','profileBtn','yes','no'])$(id).disabled=true;
   $('progress').textContent='Genie is working…';
   let text,trace,done=false;
   function event(e){
@@ -141,6 +141,7 @@ async function send(message){
     }else if(e.type==='tool_result' && trace){
       trace.textContent=labels[e.name]+' · '+e.summary;
     }else if(e.type==='cart')showCart(e.cart);
+    else if(e.type==='order')follow(e);
     else if(e.type==='confirmation'){
       reply=e.turn;
       $('question').textContent=(e.stage===2?'Confirm again · ':'Confirm order · ')+money(e.total);
@@ -165,7 +166,7 @@ async function send(message){
     try{showCart(await api('cart'));}catch{}
   }finally{
     busy=false;
-    for(const id of ['send','profileBtn','yes','no'])$(id).disabled=false;
+    for(const id of ['send','usual','meal','profileBtn','yes','no'])$(id).disabled=false;
     $('progress').textContent='Keep your delivery address in Profile.';
     showCart(cart);
     $('message').focus();
@@ -175,4 +176,46 @@ $('compose').onsubmit=e=>{e.preventDefault();send($('message').value.trim());};
 $('yes').onclick=()=>send('Yes');
 $('no').onclick=()=>send('No');
 $('preview').onclick=()=>send('Review cart');
+$('usual').onclick=()=>send('Show my usual');
+$('meal').onclick=()=>send('Suggest a meal for now');
+
+let watch;
+window.addEventListener('pagehide',()=>watch?.abort());
+async function follow({order_id,status}){
+  watch?.abort();
+  watch=new AbortController();
+  const {signal}=watch;
+  const panel=$('status');
+  const title=()=> 'Order #'+order_id+' · '+status.replaceAll('_',' ');
+  panel.hidden=false;
+  panel.textContent=title();
+  const terminal=()=>status==='DELIVERED'||status==='CANCELLED';
+  for(let attempt=0;attempt<4&&!signal.aborted&&!terminal();attempt++){
+    try{
+      const res=await fetch('/api/orders/'+order_id+'/events',{signal,redirect:'error',
+        headers:{Authorization:'Bearer '+token,'Last-Event-ID':order_id+'-'+status}});
+      if(res.status===401){panel.textContent+=' · Sign in again to track.';return;}
+      if(!res.ok)throw Error();
+      let pending='';
+      for await(const chunk of res.body.pipeThrough(new TextDecoderStream())){
+        if(signal.aborted)return;
+        const frames=(pending+chunk).split('\n\n');
+        pending=frames.pop();
+        for(const frame of frames){
+          if(frame.startsWith('event: replaced')){panel.textContent+=' · Live tracking moved to another view.';return;}
+          const data=frame.split('\n').find(line=>line.startsWith('data: '));
+          if(!data)continue;
+          const update=JSON.parse(data.slice(6));
+          if(update.order_id!==order_id||update.status===status)continue;
+          status=update.status;
+          panel.textContent=title();
+          bubble(title());
+          if(terminal())return;
+        }
+      }
+    }catch{if(signal.aborted)return;}
+    await new Promise(resolve=>setTimeout(resolve,1000*2**attempt));
+  }
+  if(!signal.aborted&&!terminal())panel.textContent+=' · Send “Track order #'+order_id+'” to reconnect.';
+}
 

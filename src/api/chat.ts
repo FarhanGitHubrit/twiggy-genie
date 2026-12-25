@@ -1,4 +1,4 @@
-﻿import { randomInt } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import type { RequestHandler } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
@@ -6,6 +6,7 @@ import { connect, Rejected, type Bridge } from '../agent/bridge.ts';
 import { privateInput } from '../agent/guards.ts';
 import { turn, type Conversation } from '../agent/turn.ts';
 import type { Model } from '../agent/model.ts';
+import { preferences } from '../services/preferences.ts';
 import { readProfile } from '../services/profiles.ts';
 
 const input=z.strictObject({
@@ -44,12 +45,13 @@ export function chat(db:DatabaseSync,clock:()=>number,model:Model):RequestHandle
     };
     let bridge:Bridge|undefined;
     try {
-      if (privateInput(message,readProfile(db,user).address))
+      const profile=readProfile(db,user);
+      if (privateInput(message,profile.address))
         throw new Rejected('PRIVATE','Keep addresses in your profile and leave credentials out of chat.');
       const host=req.socket.localAddress==='::1'?'[::1]':'127.0.0.1';
       const origin=process.env.MCP_PUBLIC_ORIGIN||'http://'+host+':'+req.socket.localPort;
       bridge=await connect(new URL('/mcp',origin),req.get('Authorization')!,signal,send);
-      await turn(state,message,reply_to,bridge,model,signal,clock,send);
+      await turn(state,message,reply_to,bridge,model,signal,clock,send,profile.city,()=>preferences(db,user));
     } catch(error) {
       state.pending=undefined;
       const reason=error instanceof Rejected ? error :

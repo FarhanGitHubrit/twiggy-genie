@@ -1,4 +1,4 @@
-﻿import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { checked, advance } from './cart.ts';
 import { CommerceError, type Context } from './catalog.ts';
@@ -58,7 +58,7 @@ export function place(ctx:Context, input:z.output<typeof consent>, now:number) {
 }
 
 const phases = ['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'];
-export function track({db,user}:Context, id:number, now:number, cancel=false) {
+export function track({db,user}:Pick<Context,'db'|'user'>, id:number, now:number, cancel=false) {
   const row = db.prepare(`SELECT status,created_at,cancelled_at,total_paise,eta_minutes
     FROM orders WHERE user_id=? AND id=?`).get(user,id);
   if (!row) throw new CommerceError('Order not found',404);

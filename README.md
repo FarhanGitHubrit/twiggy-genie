@@ -373,3 +373,16 @@ All official messages are passed unchanged. Profiles without budget receive ₹1
 A recommendation requires an eligible dish traceable to actual MCP results. A generic refusal cannot pass when an eligible requested option exists. A no-match response needs independent absence of eligible options and supporting refusal, alternative or clarification evidence. An alternative can change the requested dish or cuisine only as a suggestion, without silently ordering it. Ambiguity requires one relevant question and no edit. The scorer uses language heuristics for questions and refusals alongside database, event and tool evidence. It cannot establish every nuance of free-form text.
 
 For an order requiring confirmation, if the assistant only lists an independently verified matching option, the sole selection follow-up asks for the first matching option in the requested quantity with all original limits. Only ID 2 needed that follow-up in the full run. A separate yes is sent only after matching preview, totals, quantity, ETA and state checks. A second yes requires a distinct high-value prompt and zero orders after the first yes. No blind placement retry is performed. See [architecture](ARCHITECTURE.md) for instrumentation and sampling limits.
+
+## Phase 7A demo
+
+With the existing seeded setup, run `npm.cmd run dev` and open [Twiggy Genie](http://localhost:3000). Sign in or create a test profile.
+
+1. Choose **Suggest a meal for now**. Genie checks your current city, restrictions, remaining budget and ETA through MCP. IST breakfast runs from 05:00 to 11:00, lunch until 16:00, evening snack until 19:00 and dinner until 05:00. A dish name match is preferred. If none fits the meal category, Genie offers a highly rated eligible option.
+2. Type **yes** to add one and see the cart preview. Confirm the preview separately to simulate placement. Orders above ₹2,000 still require another confirmation.
+3. Watch the status beside your cart and in chat. ACCEPTED normally appears after 30 seconds. Send **Track order #1** with your actual order number to resume after signing back in.
+4. Choose **My usual** or type **Reorder my last meal** for a single eligible dish from prior purchases. Current menu prices apply. Without eligible history Genie explains and offers a current option when possible.
+
+These shortcuts use the existing authenticated `POST /api/chat`. The browser opens `GET /api/orders/:id/events` with a bearer header after placement or tracking. Only one order streams per user at a time. Opening another replaces the earlier stream. The active page retries interruptions up to three times.
+
+Run `npm.cmd run build` and `npm.cmd test`. Phase 7A passed 51 tests including all 44 baseline tests. A separate headless Chrome check used an isolated seeded database and an accelerated lifecycle clock. Signup, a meal suggestion, preview, simulated placement, live ACCEPTED, a history-based preview and a 390 px width check passed. These paths require no Gemini request. The original m6-v1 evaluation remains 38/40 with zero committed violations and was not rerun for these additions.
