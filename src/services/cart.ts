@@ -9,13 +9,18 @@ export const editSchema = z.strictObject({
 }).refine(e=>!(e.replace_id && (e.quantity===0 || e.replace_id===e.dish_id)));
 
 export function summary(ctx: Context) {
-  const {db,user,customer} = ctx;
+  const {db,user} = ctx;
   const cart = db.prepare('SELECT version,limits_json FROM carts WHERE user_id=?').get(user);
   const constraints: Limits = JSON.parse(String(cart?.limits_json ?? '{}'));
+  return summarize(ctx,cartRows(ctx),Number(cart?.version??0),constraints);
+}
+
+export function summarize(ctx:Context,rows:ReturnType<typeof cartRows>,version:number,constraints:Limits) {
+  const {customer}=ctx;
   const budget = Math.min(customer.budget,constraints.max_total ?? customer.budget);
   let total = 0, eta = 0;
   const errors = new Set<string>();
-  const items = cartRows(ctx).map(entry => {
+  const items = rows.map(entry => {
     const {dish,restaurant,quantity} = entry;
     const reason = violation(ctx,entry,constraints);
     if (reason) errors.add(reason);
@@ -27,12 +32,11 @@ export function summary(ctx: Context) {
     return {dish,restaurant,quantity,subtotal_paise:subtotal,subtotal:subtotal/100,blocked:reason??null};
   });
   if (total>toPaise(budget)) errors.add('Budget exceeded');
-  return {version:Number(cart?.version??0),items,total_paise:total,total:total/100,currency:'INR',
+  return {version,items,total_paise:total,total:total/100,currency:'INR',
     eta_minutes:eta,budget,profile_budget:customer.budget,constraints,errors:[...errors]};
 }
 
-export function checked(ctx: Context) {
-  const cart = summary(ctx);
+export function checked(ctx: Context,cart=summary(ctx)) {
   if (!cart.items.length) throw new CommerceError('Empty cart');
   if (cart.errors.length) throw new CommerceError(cart.errors[0]);
   return cart;
@@ -41,7 +45,7 @@ export function checked(ctx: Context) {
 export function advance({db,user}: Context, constraints: Limits) {
   db.prepare('UPDATE carts SET version=version+1,limits_json=? WHERE user_id=?')
     .run(JSON.stringify(constraints),user);
-  db.prepare('DELETE FROM confirmations WHERE user_id=? AND used_at IS NULL').run(user);
+  db.prepare('DELETE FROM confirmations WHERE user_id=? AND group_id IS NULL AND used_at IS NULL').run(user);
 }
 
 // Caller holds BEGIN IMMEDIATE. Errors roll back both edits and invalidations.

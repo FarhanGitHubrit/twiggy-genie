@@ -396,3 +396,16 @@ Try “Mujhe do plate veg paneer order kar do, 800 रुपये तक, bina 
 A current preview needs a separate explicit reply such as “haan ji” or “हाँ पुष्टि करें”. “Nahi” and “मत करो” decline. Conditional or unclear replies discard approval. Request another preview after ambiguity, expiry or a cart change. Above ₹2,000, confirm again against the new prompt.
 
 The build passed and all 57 tests passed, including six new regressions. Three use simulated browser speech APIs. Chrome microphone transcription and speech playback were previously verified manually. The [AI usage log](AI_USAGE.md) records the live Gemini smoke test, ₹368 preview and zero placements. The full M6 batch was left untouched.
+
+## Phase 7C · Shared group orders
+
+Use the same Node 24 installation and supplied catalog described above. On a fresh checkout run `npm.cmd ci`, extract the archive, then run `npm.cmd run seed`, `npm.cmd run build` and `npm.cmd start`. Opening SQLite upgrades existing databases automatically. No Gemini key is required for groups.
+
+1. Sign in, choose **Group orders**, optionally enter a maximum ETA in minutes and select **Create group**. Choose **Copy invite link**. Share the private link yourself. The app sends no messages.
+2. Open the link in a separate browser session on the same app origin. Sign up or sign in, then select **Join group**. You can also paste the link into **Group orders**. A localhost link works only on the machine running the server.
+3. Select **Browse dishes**, optionally searching by name. Use **Add**, **+**, **−** or **Remove** on your contributions. Each member has a numbered label. Every dish must satisfy all members’ diets and allergen exclusions, even for members who have added nothing. The host’s city, delivery point and total budget apply. A new restriction can block existing lines. Their owners must remove them before checkout.
+4. Use **Refresh** for other members’ changes. Only the host can **Preview group order** and **Confirm group order**. Above ₹2,000 the host must also acknowledge the amount and press **Confirm again**. If anything changes, refresh and preview again. The host can cancel before preparation begins. All payments and deliveries are simulated.
+
+Each invitation lasts one hour. **Revoke invite** stops new joins without removing members. After a reload the host can issue a new link, replacing the old one. Anyone with the link and an account can join until expiry, revocation or placement. Keep it private. Each group supports one order. There is no member removal, split billing or automatic live group refresh. Personal cart edits and Genie preferences stay separate.
+
+Verification passed with `npm.cmd run build` and 67/67 tests. Two isolated headless Chrome checks covered ₹343 and ₹2,058 orders, each with a 52-minute ETA and exactly one intended placement. See [AI usage](AI_USAGE.md) and [group architecture](ARCHITECTURE.md#phase-7c).

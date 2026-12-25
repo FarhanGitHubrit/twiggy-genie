@@ -23,6 +23,7 @@
     <p class="small">Practice with simulated orders. No payments or real deliveries.</p>
   </div>
   <form id="auth" class="panel">
+    <p id="inviteNotice" hidden>Sign in or create an account to join a group order.</p>
     <div class="tabs"><button type="button" id="login" aria-pressed="true">Sign in</button>
       <button type="button" id="signup" aria-pressed="false">Create account</button></div>
     <label>Email<input type="email" name="email" autocomplete="email" required></label>
@@ -36,7 +37,8 @@
   <section id="chat" class="panel">
     <div class="bar"><h2>Chat with Genie</h2><span id="location"></span></div>
     <div id="shortcuts"><button id="usual" type="button">My usual</button>
-      <button id="meal" type="button">Suggest a meal for now</button></div>
+      <button id="meal" type="button">Suggest a meal for now</button>
+      <button id="groups" type="button">Group orders</button></div>
     <div id="messages" role="log" aria-live="polite">
       <div id="welcome"><span class="mark">✦</span><h1>What sounds good?</h1>
       <p>Tell me a dish, a budget or how soon you want to eat.</p></div>
@@ -70,6 +72,12 @@
   </aside>
 </section>
 </main>
+<dialog id="groupPanel" aria-labelledby="groupTitle">
+  <div class="bar"><h2 id="groupTitle">Group orders</h2><button id="groupClose">Close</button></div>
+  <p class="small">All dishes must satisfy every member’s diet and allergen exclusions. The host’s delivery location and budget apply. Personal carts stay separate.</p>
+  <p id="groupMessage" role="status"></p>
+  <div id="groupBody"></div>
+</dialog>
 <dialog id="profile">
   <form id="edit">
     <div class="bar"><h2>Profile</h2><button type="button" id="close">Close</button></div>

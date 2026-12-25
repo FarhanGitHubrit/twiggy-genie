@@ -11,3 +11,11 @@ One live gemini-3.5-flash-lite smoke scenario used the supplied catalog, an in-m
 The observed MCP sequence was view_cart, search_restaurants, add_to_cart, preview_order, then view_cart on the conditional reply. Search used q paneer, diet veg, allergens [peanut] and max_price 400. The edit used returned ID D0802, mode set, quantity 2, max_total 800, diet veg and allergens [peanut]. Preview showed ₹368. The reply “haan agar kal aaye” yielded clarification. There were zero place_order calls and zero database orders. This was a targeted check of arguments and consent, with no full evaluation rerun or global cheapest-price audit.
 
 The TypeScript build passed and 57/57 automated tests passed with no skips. Three simulated speech tests used browser API doubles. The user previously verified microphone transcription and speech playback manually in Chrome. Codex did not repeat the physical device check.
+
+## Phase 7C · Shared group ordering
+
+Codex implemented the group schema, authenticated routes, shared checkout integration, browser dialog, tests and documentation. Group operations use no Gemini calls. No external messaging, payments, deployment or M6 reevaluation took place.
+
+The Node 24 TypeScript build passed. All 67 automated tests passed with zero skips, including the 61 existing tests and six group tests. Tests used isolated SQLite databases and loopback HTTP. Coverage includes protected invitations, membership, own-item edits, eligibility, budgets, ETA, cart separation, stale credentials, second consent, concurrent placement and transactional rollback.
+
+Two real headless Chrome runs used separate browser contexts for a synthetic host and friend in each run, a local Express server and freshly seeded in-memory SQLite. Chrome copied the invite, the friend signed up through the link, joined and contributed, and the host refreshed, previewed and confirmed. The friend’s group dialog fit a 390-pixel viewport. The normal run placed one ₹343 order. The second run used six portions totaling ₹2,058. No order existed after the first confirmation and the second button was disabled until the amount was acknowledged. Each run ended with one intended order, 52 minutes ETA, zero personal cart rows and zero unintended orders. The checks exercised local Chrome only. Cross-device sharing and other browser engines were not tested.

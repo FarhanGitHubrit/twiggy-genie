@@ -108,4 +108,28 @@ ALTER TABLE orders ADD COLUMN eta_minutes INTEGER;
 ALTER TABLE order_items ADD COLUMN restaurant_id TEXT REFERENCES restaurants;
 ALTER TABLE order_items ADD COLUMN dish_name TEXT;
 PRAGMA user_version=3;
+`, `
+CREATE TABLE group_orders (
+ id INTEGER PRIMARY KEY, host INTEGER NOT NULL REFERENCES users,
+ version INTEGER NOT NULL DEFAULT 0, invite_hash TEXT UNIQUE, expires INTEGER,
+ max_eta INTEGER CHECK(max_eta>0), order_id INTEGER UNIQUE, receipt TEXT,
+ FOREIGN KEY(host,order_id) REFERENCES orders(user_id,id)
+) STRICT;
+CREATE TABLE group_members (
+ group_id INTEGER REFERENCES group_orders, user_id INTEGER REFERENCES users,
+ seat INTEGER NOT NULL, PRIMARY KEY(group_id,user_id), UNIQUE(group_id,seat)
+) STRICT;
+CREATE INDEX memberships ON group_members(user_id);
+CREATE TABLE contributions (
+ group_id INTEGER, user_id INTEGER, dish_id TEXT REFERENCES dishes,
+ quantity INTEGER NOT NULL CHECK(quantity>0),
+ PRIMARY KEY(group_id,user_id,dish_id),
+ FOREIGN KEY(group_id,user_id) REFERENCES group_members(group_id,user_id)
+) STRICT;
+ALTER TABLE confirmations ADD COLUMN group_id INTEGER REFERENCES group_orders;
+CREATE TRIGGER group_profile_change AFTER UPDATE ON profiles BEGIN
+ UPDATE group_orders SET version=version+1 WHERE order_id IS NULL AND id IN
+ (SELECT group_id FROM group_members WHERE user_id=NEW.user_id);
+END;
+PRAGMA user_version=4;
 `];

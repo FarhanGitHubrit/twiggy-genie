@@ -151,3 +151,26 @@ The chat handler supplies the verified user's city and a lazy internal preferenc
 The deterministic shortcuts call view_cart and search_restaurants through the same authenticated MCP client. The first 100 restaurants cover the supplied city catalog. Candidates must be orderable and fit the remaining budget in paise. IST uses the injected clock plus 330 minutes for meal ranking only. The existing fixed catalog availability convention stays unchanged. A meal name match ranks ahead of rating and dish ID. A suggestion holds one dish ID for the next turn. Accepting calls add_to_cart and preview_order with current checks. Placement uses the existing separate consent gate. All eight MCP contracts remain unchanged.
 
 GET /api/orders/:id/events authenticates before opening SSE and checks ownership through the persisted track service before replacing any stream. Each status event carries order_id, status, status_at and delivery_at. Its ID combines the order number and status with a hyphen. Last-Event-ID suppresses a repeated snapshot. The server rechecks the session and lifecycle once per second, sends keepalive comments every 15 seconds and releases the timer on termination. A replaced event stops the prior view. Terminal states close the stream. The browser aborts on sign-out, page exit or replacement. Reconnection catches up to the current persisted status and does not replay intervening states. The single-stream registry is local to one Express process.
+
+## Phase 7C
+
+Schema version 4 adds group_orders, group_members and contributions. The host occupies seat 1. A composite foreign key binds each contribution to a group and authenticated owner. A dish can appear on multiple seats. A unique order reference binds the completed group to a host-owned order. A receipt preserves the original per-seat names, quantities and prices after checkout. The host can track or cancel the order through existing ownership checks. Group orders are excluded from personal preference ranking.
+
+Group routes use the existing bearer middleware, strict request schemas and no-store responses. Group ordering does not add MCP tools or expose group operations to Gemini.
+
+| Route under /api/groups | Purpose |
+| --- | --- |
+| GET / and POST / | List own group IDs or create with optional positive integer max_eta |
+| POST /join | Join with token in JSON. Repeated joins are idempotent while the link is active |
+| GET /:id and GET /:id/dishes | Read the shared summary or search with optional q |
+| POST /:id/items | Set own dish_id and absolute quantity. Zero removes the line |
+| POST /:id/invite and /:id/revoke | Host replaces or revokes the invitation |
+| POST /:id/preview, /:id/place and /:id/cancel | Host checks out or cancels using existing consent and cancellation rules |
+
+The host receives a 32-byte random base64url secret at issuance. SQLite keeps only its SHA-256 digest and one-hour deadline. The browser uses a URL fragment, removes it from the current history entry and submits the token only on explicit join. The host’s copy is held in page memory. A reissue replaces the digest. Revocation affects future joins only. Group responses omit account IDs, contact details, coordinates, member restrictions, personal carts and profile budgets. Visible eligibility, ETA and totals can still allow inferences about participants.
+
+Group operations serialize membership checks and changes in immediate SQLite transactions. The group context uses the host location and budget, the most restrictive nested diet and the union of participant exclusions. The ordinary catalog and cart calculations apply the city and optional ETA ceiling, availability, price in paise, all restrictions and maximum line ETA. A blocked cart permits removal. No client-supplied prices or member IDs are accepted.
+
+A group_id on confirmations separates group approvals from personal ones. The existing confirmation ledger requires a host cart owner row but group checkout never reads or clears personal lines. Group version changes on joins, edits and profile updates. The five-minute snapshot digest also covers the group ID, ordered membership and profiles, individual contributions and recomputed aggregate cart. New previews retire prior unused group approvals. The shared placement service checks scope, expiry, digest and challenge, combines duplicate dish IDs into order lines and consumes the credential once. Above 200000 paise the first consent returns HTTP 202 and a separate acknowledgement challenge. Saving the receipt, closing invitations and finalizing the order share one transaction. Failure rolls everything back.
+
+The group dialog uses manual refresh. One order closes a group permanently, including after cancellation. Automated verification covered stale snapshots, scope isolation, competing placements and forced receipt rollback. Two headless Chrome runs verified the normal and high-value paths. No changes to the M6 evaluation or the eight MCP schemas were required.

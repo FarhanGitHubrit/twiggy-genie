@@ -87,6 +87,13 @@ export function cartRows(ctx: Context) {
   return rows.map(row=>describe(ctx,row as Row));
 }
 
+export function groupRows(ctx:Context,id:number) {
+  const rows=ctx.db.prepare(projection+',i.quantity'+source+`
+    JOIN (SELECT dish_id,SUM(quantity) quantity FROM contributions
+      WHERE group_id=? GROUP BY dish_id) i ON i.dish_id=d.id ORDER BY d.id`).all(id);
+  return rows.map(row=>describe(ctx,row as Row));
+}
+
 function permits(diet: string, dish: Entry['dish']) {
   if (diet === 'nonveg') return true;
   if (diet === 'eggetarian' && dish.veg_type === 'egg') return true;

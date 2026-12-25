@@ -6,6 +6,7 @@ export function preferences(db:DatabaseSync,user:number) {
     SELECT i.dish_id,i.restaurant_id,o.id,o.created_at
     FROM orders o JOIN order_items i ON i.order_id=o.id AND i.user_id=o.user_id
     WHERE o.user_id=? AND o.status!='CANCELLED'
+      AND NOT EXISTS (SELECT 1 FROM group_orders g WHERE g.order_id=o.id)
   ), venues AS (
     SELECT restaurant_id,count(DISTINCT id) visits FROM purchases GROUP BY restaurant_id
   )

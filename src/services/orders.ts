@@ -3,33 +3,34 @@ import { z } from 'zod';
 import { checked, advance } from './cart.ts';
 import { CommerceError, type Context } from './catalog.ts';
 
-const secret = () => randomBytes(32).toString('base64url');
-const digest = (s:string) => createHash('sha256').update(s).digest('hex');
-const snapshot = (ctx:Context,cart:ReturnType<typeof checked>) =>
-  digest(JSON.stringify([ctx.user,ctx.customer,cart]));
+export const secret = () => randomBytes(32).toString('base64url');
+export const digest = (s:string) => createHash('sha256').update(s).digest('hex');
+type GroupCheckout={id:number;cart:ReturnType<typeof checked>;binding:unknown};
+const snapshot = (ctx:Context,cart:ReturnType<typeof checked>,group?:GroupCheckout) =>
+  digest(JSON.stringify([ctx.user,ctx.customer,cart,...(group?[group.id,group.binding]:[])]));
 const code = z.string().regex(/^[a-zA-Z0-9_-]{43}$/);
 export const consent = z.strictObject({
   confirmation_id:code, confirmed:z.literal(true), acknowledgement_id:code.optional()
 });
 
-export function preview(ctx:Context, now:number) {
+export function preview(ctx:Context, now:number, group?:GroupCheckout) {
   const {db,user} = ctx;
-  const cart = checked(ctx);
+  const cart = checked(ctx,group?.cart);
   const confirmation_id = secret();
   const expires_at = now+5*60_000;
-  db.prepare(`INSERT INTO confirmations(id_hash,user_id,cart_version,expires_at,snapshot_hash)
-    VALUES (?,?,?,?,?)`).run(digest(confirmation_id),user,cart.version,expires_at,snapshot(ctx,cart));
+  db.prepare(`INSERT INTO confirmations(id_hash,user_id,cart_version,expires_at,snapshot_hash,group_id)
+    VALUES (?,?,?,?,?,?)`).run(digest(confirmation_id),user,cart.version,expires_at,snapshot(ctx,cart,group),group?.id??null);
   return {cart,confirmation_id,expires_at,requires_second_confirmation:cart.total_paise>200000};
 }
 
-export function place(ctx:Context, input:z.output<typeof consent>, now:number) {
+export function place(ctx:Context, input:z.output<typeof consent>, now:number, group?:GroupCheckout) {
   const {db,user} = ctx;
   const hash = digest(input.confirmation_id);
   const record = db.prepare(`SELECT cart_version,snapshot_hash,challenge_hash,expires_at FROM confirmations
-    WHERE user_id=? AND id_hash=? AND used_at IS NULL AND expires_at>?`).get(user,hash,now);
+    WHERE user_id=? AND id_hash=? AND used_at IS NULL AND expires_at>? AND group_id IS ?`).get(user,hash,now,group?.id??null);
   if (!record) throw new CommerceError('Invalid or expired confirmation');
-  const cart = checked(ctx);
-  if (record.cart_version!==cart.version || record.snapshot_hash!==snapshot(ctx,cart))
+  const cart = checked(ctx,group?.cart);
+  if (record.cart_version!==cart.version || record.snapshot_hash!==snapshot(ctx,cart,group))
     throw new CommerceError('Stale preview');
   if (cart.total_paise>200000 && !record.challenge_hash) {
     if (input.acknowledgement_id) throw new CommerceError('First confirmation required');
@@ -52,8 +53,10 @@ export function place(ctx:Context, input:z.output<typeof consent>, now:number) {
   const used = db.prepare(`UPDATE confirmations SET used_at=?
     WHERE user_id=? AND id_hash=? AND used_at IS NULL AND expires_at>?`).run(now,user,hash,now);
   if (used.changes!==1) throw new CommerceError('Confirmation unavailable');
-  db.prepare('DELETE FROM cart_items WHERE user_id=?').run(user);
-  advance(ctx,{});
+  if (!group) {
+    db.prepare('DELETE FROM cart_items WHERE user_id=?').run(user);
+    advance(ctx,{});
+  }
   return track(ctx,order,now);
 }
 

@@ -1,3 +1,4 @@
+import { groups } from './groups.ts';
 import { chat } from './chat.ts';
 import { gemini, type Model } from '../agent/model.ts';
 import { mcpHttp } from '../mcp/http.ts';
@@ -52,7 +53,7 @@ export function createApp(db: DatabaseSync, clock:()=>number = Date.now, model:M
     res.json(register(db,data));
   });
 
-  app.use(['/api/chat','/api/profile','/api/restaurants','/api/cart','/api/orders'], (req,res,next) => {
+  app.use(['/api/groups','/api/chat','/api/profile','/api/restaurants','/api/cart','/api/orders'], (req,res,next) => {
     const user = authenticate(db,req.get('Authorization'));
     if (!user) return res.status(401).json({error:'Unauthorized'});
     res.locals.user = user;
@@ -67,6 +68,7 @@ export function createApp(db: DatabaseSync, clock:()=>number = Date.now, model:M
   });
 
   app.post('/api/chat',chat(db,clock,model));
+  app.use('/api/groups',groups(db,clock));
   app.get('/api/orders/:id/events',liveOrders(db,clock));
   app.use('/api',commerce(db,clock));
   app.use(express.static('public'));

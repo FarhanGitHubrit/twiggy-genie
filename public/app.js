@@ -1,6 +1,11 @@
 const $=id=>document.getElementById(id);
 const money=value=>'₹'+Number(value).toFixed(2);
 const conversation_id=crypto.randomUUID();
+let invitation=window.location?.hash.match(/^#join=(.*)$/)?.[1];
+if(invitation){
+  history.replaceState(null,'',location.pathname);
+  $('inviteNotice').hidden=false;
+}
 let token,signup=false,reply,busy=false,cart,profile;
 let recognition, listening=false, muted=false, latestReply='';
 // Injectable interfaces keep speech UI regressions reproducible without a microphone.
@@ -141,6 +146,7 @@ $('auth').onsubmit=async e=>{
     $('workspace').hidden=$('account').hidden=false;
     $('access').hidden=true;
     $('message').focus();
+    if(invitation) $('groups').click();
   }catch(err){error(form,err.message);}
   finally{$('authSubmit').disabled=false;}
 };
@@ -232,6 +238,11 @@ $('yes').onclick=()=>send('Yes');
 $('no').onclick=()=>send('No');
 $('preview').onclick=()=>send('Review cart');
 $('usual').onclick=()=>send('Show my usual');
+$('groups').onclick=async()=>{
+  const {openGroups}=await import('./groups.js');
+  openGroups({api,node,money,invitation});
+  invitation=undefined;
+};
 $('meal').onclick=()=>send('Suggest a meal for now');
 $('mic').onclick=()=>listening?stopRecognition():startRecognition();
 $('speak').onclick=()=>speakLatest();

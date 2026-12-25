@@ -74,3 +74,14 @@ aside{max-height:calc(100dvh - 130px);overflow:auto}
 .speech-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px 0}
 .speech-controls label,.speech-controls select,.speech-controls button{font-size:12px}
 #speechStatus{display:block;padding-bottom:5px}
+#groupPanel{width:min(94vw,720px);max-height:90dvh;overflow-wrap:anywhere}
+#groupPanel .bar{justify-content:space-between}
+#groupPanel .actions,#groupPanel .entry{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+#groupPanel .entry{border-top:1px solid var(--line);padding-top:10px}
+#groupPanel .entry span,#groupPanel input{flex:1 1 190px}
+#groupPanel button{font-size:14px;padding:9px 12px;white-space:normal}
+#groupPanel h3{margin:18px 0 6px}
+#groupMessage{color:var(--accent);font-weight:600;margin-top:10px}
+#groupBody .menu{max-height:32dvh;overflow:auto}
+#groupBody input[type=checkbox]{width:auto}
+#groupBody .review{background:#f2eeff;padding:12px;border-radius:12px;margin-top:12px}
