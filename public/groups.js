@@ -6,18 +6,27 @@ const label=seat=>seat===1?'Host':'Member '+seat;
 
 export function openGroups({api,node,money,invitation}){
   const actions=parent=>node(parent,'div','','actions');
-  const reset=()=>{body.replaceChildren();message.textContent='';};
+  let expiry;
+  const reset=()=>{clearTimeout(expiry);body.replaceChildren();message.textContent='';};
   const get=id=>api('groups/'+id);
   const post=(id,action,data={})=>api('groups/'+id+'/'+action,data);
   let pending=false;
   async function run(work){
     if(pending)return;
     pending=true;
+    const previous=document.activeElement;
     body.inert=true;
+    body.setAttribute('aria-busy','true');
+    const loading=setTimeout(()=>{message.textContent='Updating group…';},350);
     message.textContent='';
     try{await work();}
-    catch(error){message.textContent=error.message;panel.scrollTop=0;}
-    finally{pending=false;body.inert=false;}
+    catch(error){message.textContent=error.message+' Check the current group before retrying.';panel.scrollTop=0;}
+    finally{
+      clearTimeout(loading);
+      if(message.textContent==='Updating group…')message.textContent='';
+      pending=false;body.inert=false;body.setAttribute('aria-busy','false');
+      if(panel.open)(previous?.isConnected&&body.contains(previous)?previous:body).focus({preventScroll:true});
+    }
   }
   function button(parent,title,work,primary=false){
     const b=node(parent,'button',title,primary?'primary':'');
@@ -33,6 +42,8 @@ export function openGroups({api,node,money,invitation}){
   }
   async function home(){
     reset();
+    panel.scrollTop=0;
+    node(body,'h3','Join with an invitation');
     const join=actions(body);
     const link=field(join,'Paste invite link');
     if(invitation)link.value=location.origin+'/#join='+invitation;
@@ -43,6 +54,8 @@ export function openGroups({api,node,money,invitation}){
       invitation=undefined;
       render(g);
     },!!invitation);
+    node(body,'h3','Host a group');
+    node(body,'p','Set an optional arrival limit, then share a private invitation link.','small');
     const create=actions(body);
     const eta=field(create,'Max minutes (optional)','number');
     eta.min='1';
@@ -66,7 +79,7 @@ export function openGroups({api,node,money,invitation}){
     button(top,'All groups',home);
     button(top,'Refresh',refresh);
     node(body,'h3','Group #'+id+' · '+label(g.seat)+' (you)');
-    node(body,'p',g.members.map(label).join(' · ')+(g.max_eta?' · '+g.max_eta+' min limit':''),'small');
+    node(body,'p',g.members.map(label).join(' · ')+(g.max_eta?' · '+g.max_eta+' min limit':'')+' · Manual refresh','small');
     if(g.is_host&&!g.status&&!approval){
       const links=actions(body);
       const active=g.invite_expires>Date.now();
@@ -96,20 +109,22 @@ export function openGroups({api,node,money,invitation}){
     const set=async(dish_id,quantity)=>render(await post(id,'items',{dish_id,quantity}));
     for(const item of cart.items){
       const row=node(body,'div','','entry');
-      node(row,'span',label(item.seat)+' · '+item.quantity+' × '+item.name+' · '+item.restaurant+
-        ' @ '+money(item.price)+' = '+money(item.subtotal)+(item.blocked?' · Blocked':''));
+      const info=node(row,'span','');
+      node(info,'strong',label(item.seat)+' · '+item.quantity+' × '+item.name);
+      node(info,'small',item.restaurant+' · '+money(item.price)+' each'+(item.blocked?' · Blocked':''));
+      node(row,'strong',money(item.subtotal));
       if(item.seat===g.seat&&!g.status&&!approval){
         own.set(item.dish_id,item.quantity);
-        if(item.quantity>1)button(row,'−',()=>set(item.dish_id,item.quantity-1));
-        button(row,'+',()=>set(item.dish_id,item.quantity+1));
+        if(item.quantity>1)button(row,'−',()=>set(item.dish_id,item.quantity-1)).setAttribute('aria-label','Decrease '+item.name);
+        button(row,'+',()=>set(item.dish_id,item.quantity+1)).setAttribute('aria-label','Increase '+item.name);
         button(row,'Remove',()=>set(item.dish_id,0));
       }
     }
-    node(body,'strong','Total '+money(cart.total)+' · ETA '+cart.eta_minutes+' min');
+    node(body,'strong','Total '+money(cart.total)+(cart.items.length?' · ETA '+cart.eta_minutes+' min':''),'groupTotal');
     if(cart.error)node(body,'p',cart.error,'error');
     if(g.status){
       invites.delete(id);
-      node(body,'p','Simulated order · '+g.status);
+      node(body,'p','Simulated order'+(g.order_id?' #'+g.order_id:'')+' · '+g.status.replaceAll('_',' '));
       if(g.is_host&&['PLACED','ACCEPTED'].includes(g.status))
         button(actions(body),'Cancel group order',async()=>render(await post(id,'cancel')));
       return;
@@ -117,6 +132,7 @@ export function openGroups({api,node,money,invitation}){
     if(approval){
       const box=node(body,'div','','review');
       const second=!!approval.acknowledgement_id;
+      box.classList.toggle('second',second);
       node(box,'p',(second?'Above ₹2,000. Confirm again to place ':'Confirm simulated order for ')+
         money(cart.total)+' by '+new Date(approval.expires_at).toLocaleTimeString()+'?');
       const choices=actions(box);
@@ -136,6 +152,12 @@ export function openGroups({api,node,money,invitation}){
         check.append(' I reviewed the total above ₹2,000.');
         reviewed.onchange=()=>{confirm.disabled=!reviewed.checked;};
       }
+      expiry=setTimeout(()=>{
+        confirm.disabled=true;
+        box.querySelector('input')?.setAttribute('disabled','');
+        node(box,'p','Preview expired. Return to the cart to review again.','error').setAttribute('role','alert');
+      },Math.max(0,approval.expires_at-Date.now()));
+      box.scrollIntoView({block:'nearest'});
       return;
     }
     if(g.is_host)button(actions(body),'Preview group order',async()=>{
@@ -152,9 +174,13 @@ export function openGroups({api,node,money,invitation}){
       if(!dishes.length)node(menu,'p','No matching dishes within the remaining limits.');
       for(const d of dishes){
         const row=node(menu,'div','','entry');
-        node(row,'span',d.name+' · '+d.restaurant+' · '+money(d.price)+' · '+d.eta_minutes+' min');
+        const info=node(row,'span','');
+        node(info,'strong',d.name+' · '+money(d.price));
+        node(info,'small',d.restaurant+' · '+d.eta_minutes+' min');
         button(row,'Add',()=>set(d.id,(own.get(d.id)??0)+1));
       }
+      menu.scrollTop=0;
+      menu.scrollIntoView({block:'nearest'});
     });
   }
   document.getElementById('groupClose').onclick=()=>panel.close();

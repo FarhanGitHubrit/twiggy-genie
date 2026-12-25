@@ -1,7 +1,7 @@
 html:has(#profile[open]){overflow:hidden}
 #profile,#discardProfile{
   --ink:#30243d;--purple:#604381;--line:#dfd9e5;--muted:#62596b;
-  color:var(--ink);font:16px/1.5 "Segoe UI",Arial,sans-serif;
+  color:var(--ink);font-size:16px;line-height:1.5;
   background:#faf8f4;overflow-wrap:anywhere
 }
 #profile{
@@ -15,7 +15,7 @@ html:has(#profile[open]){overflow:hidden}
 .settingsHead,.settingsFoot,.locationActions,#profile h3,#exclusions{display:flex;align-items:center;gap:12px}
 .settingsHead,.settingsFoot{background:white;padding:18px var(--inset);justify-content:space-between}
 .settingsHead{border-bottom:1px solid var(--line)}
-#profile h2,#discardProfile h2{font:normal clamp(26px,3.5vw,36px)/1.15 Georgia,serif;letter-spacing:-.04em}
+#profile h2,#discardProfile h2{font-size:clamp(26px,3vw,32px);font-weight:600;line-height:1.15;letter-spacing:-.04em}
 #profile h3{margin:0 0 20px;font-size:21px;letter-spacing:-.025em}
 #profile svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;width:21px;height:21px;flex:none}
 #profile h3 svg{width:38px;height:38px;padding:8px;background:#ede7f7;border-radius:12px;color:var(--purple)}
@@ -70,7 +70,7 @@ html:has(#profile[open]){overflow:hidden}
 #discardProfile #discardEdit{background:var(--ink);color:white}
 @media(max-width:580px){
   #profile{border-radius:0}
-  #profile h2{font-size:clamp(21px,6.6vw,26px)}
+  #profile h2{font-size:clamp(20px,6.3vw,26px)}
   .settingsHead,.settingsFoot{padding-block:12px}
   #settingsScroll{padding-block:18px 26px}
   .deliveryFields,#diets{grid-template-columns:minmax(0,1fr)}

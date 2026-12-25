@@ -2,11 +2,11 @@
 body:has(#account[hidden]) > header{display:none}
 #access{
   --plum:#30243d;--muted:#645b6d;--purple:#634987;
-  position:relative;isolation:isolate;color:var(--plum);background:#faf8f4;
+  position:relative;isolation:isolate;display:grid;align-items:center;color:var(--plum);background:#faf8f4;
   width:100%;max-width:none;min-height:100dvh;margin:0;padding:0;
   grid-template-columns:54fr 46fr;grid-template-rows:auto 1fr;
   grid-template-areas:"logo form" "story form";gap:0;
-  font-family:"Segoe UI",Arial,sans-serif
+  font-family:inherit
 }
 #access::before{
   content:"";position:absolute;inset:0 46% 0 0;z-index:-1;
@@ -23,7 +23,7 @@ body:has(#account[hidden]) > header{display:none}
   padding:clamp(24px,4vh,60px) 3vw clamp(24px,5vh,72px) 1.5vw
 }
 .story h1{
-  font:normal clamp(42px,min(4.45vw,7.7vh),78px)/1.07 Georgia,"Times New Roman",serif;
+  font-size:clamp(37px,min(4vw,7vh),72px);font-weight:600;line-height:1.08;
   letter-spacing:-.045em;text-wrap:balance
 }
 .story em{color:var(--purple)}
@@ -43,7 +43,7 @@ body:has(#account[hidden]) > header{display:none}
   container-type:inline-size;
   color:var(--plum);font-size:16px
 }
-#auth h2{font:normal clamp(36px,3vw,46px)/1.12 Georgia,serif;letter-spacing:-.04em}
+#auth h2{font-size:clamp(32px,2.7vw,42px);font-weight:600;line-height:1.15;letter-spacing:-.04em}
 #authHint{color:var(--muted);margin:10px 0 28px;font-size:16px}
 #inviteNotice{padding:10px 14px;background:#f0ecf8;border-radius:10px;font-size:14px}
 #auth label{font-size:15px;letter-spacing:.005em;margin:20px 0 7px;font-weight:600}
@@ -96,14 +96,14 @@ body:has(#account[hidden]) > header{display:none}
   .signature{justify-self:center;padding:0}
   #auth{width:min(100%,550px);margin:24px 0 0}
   .story{padding:44px 0 0}
-  .story h1{font-size:clamp(32px,7.3vw,52px)}
+  .story h1{font-size:clamp(27px,7.3vw,48px)}
   .story p{max-width:34ch;margin:14px auto 0}
   .portrait{width:min(100%,490px);margin-top:32px}
 }
 @media(max-width:520px){
   #access{padding:20px 12px 24px}
   #auth{padding:26px clamp(18px,6vw,30px);margin-top:18px;border-radius:22px}
-  #auth h2{font-size:clamp(30px,8vw,36px)}
+  #auth h2{font-size:clamp(26px,7.6vw,36px)}
   #authHint{font-size:14px;margin:8px 0 22px}
   #auth label{margin-top:15px}
   #auth input{height:48px}

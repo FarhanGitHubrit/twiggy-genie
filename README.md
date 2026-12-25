@@ -409,3 +409,13 @@ Use the same Node 24 installation and supplied catalog described above. On a fre
 Each invitation lasts one hour. **Revoke invite** stops new joins without removing members. After a reload the host can issue a new link, replacing the old one. Anyone with the link and an account can join until expiry, revocation or placement. Keep it private. Each group supports one order. There is no member removal, split billing or automatic live group refresh. Personal cart edits and Genie preferences stay separate.
 
 Verification passed with `npm.cmd run build` and 67/67 tests. Two isolated headless Chrome checks covered ₹343 and ₹2,058 orders, each with a 52-minute ETA and exactly one intended placement. See [AI usage](AI_USAGE.md) and [group architecture](ARCHITECTURE.md#phase-7c).
+
+## Phase 8C workspace
+
+The signed-in workspace uses Segoe UI with local system fallbacks across authentication, settings, chat and group orders. On desktop, the conversation and personal cart share the viewport. At narrower widths use Cart or Cart & order to switch views, then Back to chat. The header shows the current city, diet and saved budget.
+
+Use a suggestion to send a request, or type your own. Expand Order activity to inspect actual tool results. Voice controls are optional. Recognition drafts editable text and Send is a separate action. Check ingredients against your needs because catalog information may be incomplete.
+
+Review the personal cart before confirming a simulated order. A preview can expire or become invalid after changes. Review again if prompted. Above ₹2,000 the confirmation panel requires another acknowledgement and a separate confirmation. Track the simulated order in the cart timeline. After a reload ask Genie to track the order by number. Group orders use a separate cart and manual Refresh. Only the host can review and confirm a group order.
+
+Run npm run build and npm test for local verification. The Phase 8C run passed all 78 tests. Isolated Chrome checks covered sign-in and refresh, settings, streaming chat, checkout, live order events, group invitations and unsupported voice APIs. No new services or setup are required.
