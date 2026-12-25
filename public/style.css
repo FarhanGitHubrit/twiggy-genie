@@ -71,3 +71,6 @@ aside{max-height:calc(100dvh - 130px);overflow:auto}
 #shortcuts{display:flex;gap:8px;padding:10px 16px;flex-wrap:wrap}
 #shortcuts button{font-size:13px;padding:7px 10px;border-radius:20px}
 #status{padding:12px;border-radius:10px;background:#f2eeff;color:#472583;font-weight:600}
+.speech-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:8px 0}
+.speech-controls label,.speech-controls select,.speech-controls button{font-size:12px}
+#speechStatus{display:block;padding-bottom:5px}

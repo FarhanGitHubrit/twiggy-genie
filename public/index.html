@@ -47,6 +47,16 @@
     <form id="compose">
       <div class="row"><input id="message" aria-label="Message Genie" placeholder="Ask Genie about a meal…" maxlength="1200" autocomplete="off" required>
       <button class="primary" id="send">Send ↑</button></div>
+      <div class="speech-controls" aria-label="Optional speech controls">
+        <label for="speechLanguage">Speech language</label>
+        <select id="speechLanguage" aria-label="Speech recognition language">
+          <option value="en-IN">English (India)</option><option value="hi-IN">Hindi</option>
+        </select>
+        <button id="mic" type="button" aria-pressed="false">Start microphone</button>
+        <button id="speak" type="button" aria-pressed="false">Speak latest reply</button>
+        <button id="stopSpeech" type="button">Stop speech</button>
+      </div>
+      <small id="speechStatus" role="status" aria-live="polite">Speech is optional. Supported browsers may process recognition using their speech service. Review the transcript and press Send.</small>
       <small id="progress" role="status">Keep your delivery address in Profile.</small>
     </form>
   </section>

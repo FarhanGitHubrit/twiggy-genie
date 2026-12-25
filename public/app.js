@@ -2,10 +2,52 @@ const $=id=>document.getElementById(id);
 const money=value=>'₹'+Number(value).toFixed(2);
 const conversation_id=crypto.randomUUID();
 let token,signup=false,reply,busy=false,cart,profile;
+let recognition, listening=false, muted=false, latestReply='';
 let idle;
 function resetIdle(){
   clearTimeout(idle);
   if(token)idle=setTimeout(()=>{watch?.abort();token=null;location.reload();},30*60*1000);
+}
+function stopRecognition(){
+  if(recognition){try{recognition.stop();}catch{} recognition=null;}
+  listening=false;
+  const button=$('mic');
+  if(button){button.setAttribute('aria-pressed','false');button.textContent='Start microphone';}
+}
+function stopVoice(){
+  if('speechSynthesis' in window)window.speechSynthesis.cancel();
+  $('speak').setAttribute('aria-pressed','false');
+}
+function startRecognition(){
+  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!Speech){$('speechStatus').textContent='Speech recognition is unavailable in this browser. You can still type normally.';return;}
+  stopRecognition();stopVoice();
+  try{
+    recognition=new Speech();
+    recognition.lang=$('speechLanguage').value;
+    recognition.continuous=false;
+    recognition.interimResults=false;
+    recognition.onstart=()=>{listening=true;$('mic').textContent='Stop microphone';$('mic').setAttribute('aria-pressed','true');$('speechStatus').textContent='Listening. Your speech will become an editable draft and will not be sent automatically.';};
+    recognition.onresult=event=>{
+      const transcript=Array.from(event.results).slice(event.resultIndex).map(row=>row[0]?.transcript||'').join(' ').trim();
+      if(transcript){$('message').value=transcript;$('message').focus();$('speechStatus').textContent='Transcript ready to edit. Press Send when you want to submit it.';}
+    };
+    recognition.onerror=event=>{$('speechStatus').textContent=event.error==='not-allowed'||event.error==='service-not-allowed'?'Microphone or recognition permission was denied. Check browser site permissions and retry.':'Speech recognition error ('+event.error+'). You can retry or type your message.';};
+    recognition.onend=()=>{listening=false;recognition=null;$('mic').textContent='Start microphone';$('mic').setAttribute('aria-pressed','false');};
+    recognition.start();
+  }catch{$('speechStatus').textContent='Could not start speech recognition. Check microphone permission and retry.';stopRecognition();}
+}
+function speakLatest(){
+  if(muted||!latestReply||!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){
+    $('speechStatus').textContent='Speech output is unavailable or muted. The written reply remains available.';return;
+  }
+  stopVoice();
+  const utterance=new SpeechSynthesisUtterance(latestReply);
+  utterance.lang=$('speechLanguage').value;
+  utterance.onend=()=>$('speak').setAttribute('aria-pressed','false');
+  utterance.onerror=()=>{$('speechStatus').textContent='Speech playback failed. The written reply remains available.';$('speak').setAttribute('aria-pressed','false');};
+  window.speechSynthesis.speak(utterance);
+  $('speak').setAttribute('aria-pressed','true');
 }
 for(const name of ['keydown','pointerdown'])document.addEventListener(name,resetIdle);
 const labels={
@@ -48,7 +90,7 @@ function mode(create){
 }
 $('signup').onclick=()=>mode(true);
 $('login').onclick=()=>mode(false);
-$('logout').onclick=()=>{watch?.abort();token=null;location.reload();};
+$('logout').onclick=()=>{stopRecognition();stopVoice();watch?.abort();token=null;location.reload();};
 $('profileFields').append($('fields').content.cloneNode(true));
 function showProfile(data){
   profile=data;
@@ -124,6 +166,7 @@ function clearApproval(){reply=undefined;$('approval').hidden=true;}
 async function send(message){
   if(busy||!message.trim())return;
   busy=true;
+  stopVoice();latestReply='';
   const reply_to=reply;
   clearApproval();
   $('message').value='';
@@ -135,6 +178,7 @@ async function send(message){
     if(e.type==='text'){
       text??=bubble('');
       text.textContent+=e.text;
+      latestReply+=e.text;
     }else if(e.type==='tool_start'){
       text=undefined;
       trace=bubble(labels[e.name]+'…','trace');
@@ -178,6 +222,13 @@ $('no').onclick=()=>send('No');
 $('preview').onclick=()=>send('Review cart');
 $('usual').onclick=()=>send('Show my usual');
 $('meal').onclick=()=>send('Suggest a meal for now');
+$('mic').onclick=()=>listening?stopRecognition():startRecognition();
+$('speak').onclick=()=>speakLatest();
+$('stopSpeech').onclick=()=>{stopVoice();$('speechStatus').textContent='Speech output stopped. Press Speak latest reply to play it again.';};
+$('speechLanguage').onchange=()=>{if(listening)stopRecognition();stopVoice();};
+window.addEventListener('pagehide',()=>{stopRecognition();stopVoice();});
+if(!(window.SpeechRecognition||window.webkitSpeechRecognition))$('speechStatus').textContent='Speech recognition is unavailable in this browser. You can still type normally.';
+if(!('speechSynthesis' in window))$('speak').disabled=true;
 
 let watch;
 window.addEventListener('pagehide',()=>watch?.abort());
