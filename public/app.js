@@ -6,7 +6,7 @@ if(invitation){
   history.replaceState(null,'',location.pathname);
   $('inviteNotice').hidden=false;
 }
-let signup=false,reply,busy=false,cart,profile;
+let signup=false,reply,busy=false,cart;
 let recognition, listening=false, muted=false, latestReply='';
 // Injectable interfaces keep speech UI regressions reproducible without a microphone.
 export const speechTestHooks={
@@ -73,9 +73,10 @@ function node(parent,tag,text,cls=''){
   return el;
 }
 function error(form,text){form.querySelector('.error').textContent=text;}
-async function api(path,body,method=body?'POST':'GET'){
+async function api(path,body,method=body?'POST':'GET',revision){
   const res=await fetch('/api/'+path,{method,credentials:'same-origin',headers:{
-    'Content-Type':'application/json','X-Twiggy-Client':'browser'},body:JSON.stringify(body),redirect:'error'});
+    'Content-Type':'application/json','X-Twiggy-Client':'browser',...(revision?{'If-Match':revision}:{})},
+    body:JSON.stringify(body),redirect:'error'});
   if (res.status===401 && !$('workspace').hidden) {watch?.abort();location.reload();throw Error('Session expired');}
   if (!res.ok) throw Object.assign(Error((await res.json()).error||'Request failed'),{status:res.status});
   return path==='chat'?res:res.json();
@@ -116,29 +117,24 @@ $('logout').onclick=async()=>{
   try{await api('session/logout',{});location.reload();}
   catch{$('logout').disabled=false;bubble('Sign-out failed. Please retry.');}
 };
-$('profileFields').append($('fields').content.cloneNode(true));
 function showProfile(data){
-  profile=data;
   $('location').textContent=data.city+' · '+data.diet;
-  $('source').textContent=data.locationSource==='exact'?'Using supplied coordinates.':'ETA uses your city’s approximate center.';
 }
-$('profileBtn').onclick=()=>{
-  for(const field of ['address','city','diet','allergens','budget']){
-    $('edit').elements[field].value=field==='allergens'?profile[field].join(', '):profile[field]??'';
-  }
-  error($('edit'),'');
-  $('profile').showModal();
-};
-$('close').onclick=()=>$('profile').close();
-$('edit').onsubmit=async e=>{
-  e.preventDefault();
+$('profileBtn').onclick=async()=>{
   try{
-    showProfile(await api('profile',fields($('edit')),'PATCH'));
-    clearApproval();
-    showCart(await api('cart'));
-    $('profile').close();
-    bubble('Profile updated. Review your cart again before confirming.');
-  }catch(err){error($('edit'),err.message);}
+    const {openProfile}=await import('./profile.js');
+    await openProfile(api,async saved=>{
+      showProfile(saved);
+      clearApproval();
+      $('preview').disabled=true;
+      try{
+        const updated=await api('cart');
+        showCart(updated);
+        bubble('Preferences saved. '+(updated.errors.length?'Review the blocked cart items before checkout.':
+          updated.items.length?'Review your cart again before confirming.':'Your next search will use your new settings.'));
+      }catch{bubble('Preferences saved. Reload to check your current cart.');}
+    });
+  }catch{bubble('Could not open Profile. Check your connection and try again.');}
 };
 async function restore(){
   const user=await api('profile');

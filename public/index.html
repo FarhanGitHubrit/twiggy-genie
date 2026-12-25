@@ -7,6 +7,7 @@
   <title>Twiggy Genie · Food assistant</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/access.css">
+  <link rel="stylesheet" href="/profile.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -99,12 +100,61 @@
   <p id="groupMessage" role="status"></p>
   <div id="groupBody"></div>
 </dialog>
-<dialog id="profile">
-  <form id="edit">
-    <div class="bar"><h2>Profile</h2><button type="button" id="close">Close</button></div>
-    <div id="profileFields"></div><p id="source" class="small"></p>
-    <p role="alert" class="error"></p><button class="primary">Save changes</button>
+<dialog id="profile" aria-labelledby="settingsTitle">
+  <form id="edit" novalidate>
+    <div class="settingsHead">
+      <h2 id="settingsTitle">Profile &amp; preferences</h2>
+      <button type="button" id="close" aria-label="Close profile" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div id="settingsScroll">
+      <section class="identity">
+        <span id="avatar" aria-hidden="true"></span>
+        <div><h3>Account</h3><strong id="identity"></strong></div>
+        <p id="savedSummary"></p>
+      </section>
+      <section>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Delivery</h3>
+        <div class="deliveryFields">
+          <label>City<select name="city" id="deliveryCity"></select></label>
+          <label>Saved address (optional)<input name="address" placeholder="Street, building or flat" maxlength="500" autocomplete="street-address"></label>
+        </div>
+        <p>Saving an address doesn’t set your map location. City-only ETAs use the average location of restaurants in your city.</p>
+        <div class="locationActions">
+          <button type="button" id="locate"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>Use device location</button>
+          <button type="button" id="cityOnly">Use city only</button>
+        </div>
+        <p id="source" role="status"></p>
+      </section>
+      <section>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18C1 7 11 6 21 3c0 11-4 19-15 16m-4 3 13-12"/></svg>Dietary needs</h3>
+        <fieldset><legend>Diet</legend><div id="diets"></div></fieldset>
+        <fieldset><legend>Allergens to exclude</legend>
+          <p id="exclusionHint">Genie excludes dishes containing any selected allergen.</p>
+          <div id="exclusions" role="group" aria-describedby="exclusionHint" aria-label="Allergen exclusions"></div>
+          <p id="excludedList" aria-live="polite"></p>
+        </fieldset>
+      </section>
+      <section>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="15" rx="3"/><path d="M3 7V5q0-2 3-2h12v3m4 5h-6a2 2 0 0 0 0 5h6"/></svg>Spending</h3>
+        <label for="budgetINR">Default order budget (INR)</label>
+        <div class="amount"><span aria-hidden="true">₹</span><input id="budgetINR" name="budget" type="number" min="0.01" step="0.01" inputmode="decimal" required aria-describedby="budgetHelp settingsError"></div>
+        <p id="budgetHelp">Genie uses the lower of your default budget and any tighter order limit. Group orders use the host’s budget.</p>
+      </section>
+    </div>
+    <div class="settingsFoot">
+      <p id="settingsError" role="alert" tabindex="-1"></p>
+      <span id="dirty" role="status"></span>
+      <button type="button" id="cancelEdit">Cancel</button>
+      <button id="saveProfile" class="primary">Save changes</button>
+    </div>
   </form>
+</dialog>
+<dialog id="discardProfile" aria-labelledby="discardTitle">
+  <h2 id="discardTitle">Discard unsaved changes?</h2>
+  <p>Your saved preferences will stay as they are.</p>
+  <div class="locationActions"><button id="keepEdit" autofocus>Keep editing</button><button id="discardEdit">Discard changes</button></div>
 </dialog>
 <template id="fields">
   <label>Delivery address (optional)<input name="address" maxlength="500" autocomplete="street-address"></label>

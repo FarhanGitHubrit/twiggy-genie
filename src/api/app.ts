@@ -1,4 +1,5 @@
 import { groups } from './groups.ts';
+import { createHmac } from 'node:crypto';
 import { chat } from './chat.ts';
 import { gemini, type Model } from '../agent/model.ts';
 import { mcpHttp } from '../mcp/http.ts';
@@ -99,9 +100,22 @@ export function createApp(db: DatabaseSync, clock:()=>number = Date.now, model:M
   app.get('/api/profile', (_req,res) => {
     res.json(present(db,readProfile(db,res.locals.user)));
   });
+  // Scope a settings draft to both its login session and its original saved values.
+  const revision=(res:express.Response,data:ReturnType<typeof readProfile>)=>
+    '"'+createHmac('sha256',res.locals.authorization).update(JSON.stringify(data)).digest('hex')+'"';
+  app.get('/api/profile/settings', (_req,res)=>{
+    const saved=readProfile(db,res.locals.user);
+    const email=db.prepare('SELECT email FROM users WHERE id=?').get(res.locals.user)!.email;
+    res.json({email,profile:present(db,saved),revision:revision(res,saved)});
+  });
   app.patch('/api/profile', (req,res) => {
     const changes = patch.parse(req.body);
-    res.json(transaction(db,() => updateProfile(db,res.locals.user,changes)));
+    res.json(transaction(db,()=>{
+      const expected=req.get('If-Match');
+      if(expected!==undefined && expected!==revision(res,readProfile(db,res.locals.user)))
+        throw new CommerceError('Settings changed. Cancel and reopen Profile to review the latest values.',412);
+      return updateProfile(db,res.locals.user,changes);
+    }));
   });
 
   app.post('/api/chat',chat(db,clock,model));

@@ -17,8 +17,8 @@ async function fixture(t:TestContext){
   const origin='http://127.0.0.1:'+address.port;
   const trusted={Origin:origin,'X-Twiggy-Client':'browser'};
   const profile={city:'Bengaluru',allergens:[],diet:'veg',budget:1500};
-  function request(path:string,cookie='',body?:object,headers:Record<string,string>=trusted){
-    return fetch(origin+path,{method:body?'POST':'GET',headers:{...headers,Cookie:cookie,
+  function request(path:string,cookie='',body?:object,headers:Record<string,string>=trusted,method=body?'POST':'GET'){
+    return fetch(origin+path,{method,headers:{...headers,Cookie:cookie,
       'Content-Type':'application/json'},body:JSON.stringify(body)});
   }
   async function signup(){
@@ -35,6 +35,61 @@ async function fixture(t:TestContext){
   }
   return {db,request,signup,profile,trusted};
 }
+
+test('settings are private, session-bound and reject stale restriction edits',async t=>{
+  const {request,signup,trusted}=await fixture(t);
+  const a=await signup(),b=await signup();
+  const read=async(cookie:string)=>(await request('/api/profile/settings',cookie)).json();
+  assert.equal((await request('/api/profile/settings')).status,401);
+  const first=await read(a.cookie);
+  assert.deepEqual(Object.keys(first).sort(),['email','profile','revision']);
+  assert.equal(first.email,a.login.email);
+  assert.equal((await read(b.cookie)).email,b.login.email);
+  assert.deepEqual(first.profile,await (await request('/api/profile',a.cookie)).json());
+  const update=(cookie:string,allergens:string[])=>request('/api/profile',cookie,{allergens},
+    {...trusted,'If-Match':first.revision},'PATCH');
+  assert.equal((await update(b.cookie,['egg'])).status,412);
+  assert.equal((await update(a.cookie,['milk','nuts','soya'])).status,200);
+  assert.equal((await update(a.cookie,[])).status,412);
+  assert.deepEqual((await read(a.cookie)).profile.allergens,['dairy','peanut','soy','tree_nut']);
+  assert.deepEqual((await read(b.cookie)).profile.allergens,[]);
+});
+
+test('settings round-trip catalog allergens, exact coordinates and explicit city-only fallback',async t=>{
+  const {db,request,signup,trusted}=await fixture(t);
+  const {cookie}=await signup();
+  const canonical=db.prepare('SELECT DISTINCT allergen FROM dish_allergens ORDER BY allergen').all().map(r=>r.allergen);
+  assert.deepEqual(canonical,['dairy','egg','gluten','peanut','shellfish','soy','tree_nut']);
+  const patch=(data:object)=>request('/api/profile',cookie,data,trusted,'PATCH');
+  const point=await (await patch({allergens:canonical,lat:12.98,lng:77.57,address:'Example'})).json();
+  assert.equal(point.locationSource,'exact');
+  for(const invalid of [{budget:0},{budget:5.001},{allergens:['egg','unknown']},{lat:null},{diet:'vegan'}])
+    assert.equal((await patch(invalid)).status,400);
+  for(const diet of ['jain','veg','eggetarian','nonveg']){
+    const next=await (await patch({diet})).json();
+    assert.deepEqual(next,{...point,diet});
+  }
+  const city=await (await patch({lat:null,lng:null})).json();
+  assert.equal(city.locationSource,'city_centroid');
+  assert.equal(city.address,'Example');
+  assert.deepEqual(city.allergens,canonical);
+});
+
+test('settings save blocks an existing cart and invalidates active approval without placing',async t=>{
+  const {db,request,signup,trusted}=await fixture(t);
+  const {cookie}=await signup();
+  const dish=(await (await request('/api/restaurants',cookie)).json()).restaurants[0].dishes[0];
+  await request('/api/cart/items',cookie,{dish_id:dish.id,quantity:1});
+  const {confirmation_id}=await (await request('/api/orders/preview',cookie,{})).json();
+  const {revision}=await (await request('/api/profile/settings',cookie)).json();
+  const result=await request('/api/profile',cookie,{budget:1},{...trusted,'If-Match':revision},'PATCH');
+  assert.equal(result.status,200);
+  const cart=await (await request('/api/cart',cookie)).json();
+  assert.equal(cart.items.length,1);
+  assert.deepEqual(cart.errors,['Budget exceeded']);
+  assert.equal((await request('/api/orders/place',cookie,{confirmation_id,confirmed:true})).status,409);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM orders').get()!.n,0);
+});
 
 test('browser session survives fresh reads, cart reload and invite join across isolated cookie jars',async t=>{
   const {request,signup}=await fixture(t);
