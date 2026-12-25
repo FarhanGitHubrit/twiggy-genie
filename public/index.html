@@ -1,0 +1,77 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+  <title>Twiggy Genie · Food assistant</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<header>
+  <strong class="brand"><span class="mark" aria-hidden="true">✦</span> Twiggy Genie</strong>
+  <span class="simulation">Simulation</span>
+  <nav id="account" hidden><button id="profileBtn">Profile</button><button id="logout">Sign out</button></nav>
+</header>
+<main>
+<section id="access">
+  <div class="intro">
+    <span class="eyebrow">Your food assistant</span>
+    <h1>What are you<br>in the mood <em>for?</em></h1>
+    <p>Find dishes that fit your diet, budget and delivery time. Review every order before you confirm.</p>
+    <p class="small">Practice with simulated orders. No payments or real deliveries.</p>
+  </div>
+  <form id="auth" class="panel">
+    <div class="tabs"><button type="button" id="login" aria-pressed="true">Sign in</button>
+      <button type="button" id="signup" aria-pressed="false">Create account</button></div>
+    <label>Email<input type="email" name="email" autocomplete="email" required></label>
+    <label>Password<input type="password" name="password" autocomplete="current-password" minlength="8" maxlength="128" required></label>
+    <div id="signupFields" hidden></div>
+    <p class="error" role="alert"></p>
+    <button class="primary" id="authSubmit">Sign in</button>
+  </form>
+</section>
+<section id="workspace" hidden>
+  <section id="chat" class="panel">
+    <div class="bar"><h2>Chat with Genie</h2><span id="location"></span></div>
+    <div id="messages" role="log" aria-live="polite">
+      <div id="welcome"><span class="mark">✦</span><h1>What sounds good?</h1>
+      <p>Tell me a dish, a budget or how soon you want to eat.</p></div>
+    </div>
+    <div id="approval" hidden><strong id="question"></strong>
+      <div><button id="yes" class="primary">Yes, confirm</button><button id="no">No, stop</button></div>
+    </div>
+    <form id="compose">
+      <div class="row"><input id="message" aria-label="Message Genie" placeholder="Ask Genie about a meal…" maxlength="1200" autocomplete="off" required>
+      <button class="primary" id="send">Send ↑</button></div>
+      <small id="progress" role="status">Keep your delivery address in Profile.</small>
+    </form>
+  </section>
+  <aside class="panel">
+    <div class="bar"><h2>Your cart</h2><span id="count"></span></div>
+    <div id="lines"></div>
+    <div id="totals"></div>
+    <button class="primary" id="preview" disabled>Review order</button>
+    <p class="small">Edit quantities or swap dishes in chat. All orders are simulated.</p>
+  </aside>
+</section>
+</main>
+<dialog id="profile">
+  <form id="edit">
+    <div class="bar"><h2>Profile</h2><button type="button" id="close">Close</button></div>
+    <div id="profileFields"></div><p id="source" class="small"></p>
+    <p role="alert" class="error"></p><button class="primary">Save changes</button>
+  </form>
+</dialog>
+<template id="fields">
+  <label>Delivery address (optional)<input name="address" maxlength="500" autocomplete="street-address"></label>
+  <div class="row">
+    <label>City<select name="city"><option>Bengaluru</option><option>Chennai</option><option>Delhi</option><option>Hyderabad</option><option>Mumbai</option><option>Pune</option></select></label>
+    <label>Diet<select name="diet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option></select></label>
+  </div>
+  <label>Allergens, separated by commas<input name="allergens" placeholder="Peanut, milk, gluten"></label>
+  <label>Default budget (₹)<input name="budget" type="number" min="0.01" step="0.01" required></label>
+</template>
+</body>
+</html>

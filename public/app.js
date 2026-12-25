@@ -1,0 +1,178 @@
+﻿const $=id=>document.getElementById(id);
+const money=value=>'₹'+Number(value).toFixed(2);
+const conversation_id=crypto.randomUUID();
+let token,signup=false,reply,busy=false,cart,profile;
+let idle;
+function resetIdle(){
+  clearTimeout(idle);
+  if(token)idle=setTimeout(()=>{token=null;location.reload();},30*60*1000);
+}
+for(const name of ['keydown','pointerdown'])document.addEventListener(name,resetIdle);
+const labels={
+  search_restaurants:'Searching restaurants',get_menu:'Reading menu',add_to_cart:'Updating cart',
+  view_cart:'Checking cart',preview_order:'Preparing preview',place_order:'Checking consent',
+  track_order:'Tracking order',cancel_order:'Cancelling order'
+};
+function node(parent,tag,text,cls=''){
+  const el=document.createElement(tag);
+  el.textContent=text;
+  el.className=cls;
+  parent.append(el);
+  return el;
+}
+function error(form,text){form.querySelector('.error').textContent=text;}
+async function api(path,body,method=body?'POST':'GET'){
+  const res=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json',
+    ...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body),redirect:'error'});
+  if (res.status===401 && token) {token=null;location.reload();throw Error('Session expired');}
+  if (!res.ok) throw Error((await res.json()).error||'Request failed');
+  return path==='chat'?res:res.json();
+}
+function fields(form){
+  const data=Object.fromEntries(new FormData(form));
+  data.address=data.address.trim()||null;
+  data.allergens=data.allergens.split(',').map(a=>a.trim()).filter(Boolean);
+  data.budget=Number(data.budget);
+  return data;
+}
+function mode(create){
+  signup=create;
+  $('signupFields').hidden=!create;
+  $('signupFields').replaceChildren();
+  if(create)$('signupFields').append($('fields').content.cloneNode(true));
+  $('login').setAttribute('aria-pressed',String(!create));
+  $('signup').setAttribute('aria-pressed',String(create));
+  $('auth').elements.password.autocomplete=create?'new-password':'current-password';
+  $('authSubmit').textContent=create?'Create account':'Sign in';
+  error($('auth'),'');
+}
+$('signup').onclick=()=>mode(true);
+$('login').onclick=()=>mode(false);
+$('logout').onclick=()=>{token=null;location.reload();};
+$('profileFields').append($('fields').content.cloneNode(true));
+function showProfile(data){
+  profile=data;
+  $('location').textContent=data.city+' · '+data.diet;
+  $('source').textContent=data.locationSource==='exact'?'Using supplied coordinates.':'ETA uses your city’s approximate center.';
+}
+$('profileBtn').onclick=()=>{
+  for(const field of ['address','city','diet','allergens','budget']){
+    $('edit').elements[field].value=field==='allergens'?profile[field].join(', '):profile[field]??'';
+  }
+  error($('edit'),'');
+  $('profile').showModal();
+};
+$('close').onclick=()=>$('profile').close();
+$('edit').onsubmit=async e=>{
+  e.preventDefault();
+  try{
+    showProfile(await api('profile',fields($('edit')),'PATCH'));
+    clearApproval();
+    showCart(await api('cart'));
+    $('profile').close();
+    bubble('Profile updated. Review your cart again before confirming.');
+  }catch(err){error($('edit'),err.message);}
+};
+$('auth').onsubmit=async e=>{
+  e.preventDefault();
+  const form=$('auth');
+  $('authSubmit').disabled=true;
+  error(form,'');
+  try{
+    const data=signup?fields(form):Object.fromEntries(new FormData(form));
+    token=(await api(signup?'auth/signup':'auth/login',data)).token;
+    resetIdle();
+    form.reset();
+    showProfile(await api('profile'));
+    showCart(await api('cart'));
+    $('workspace').hidden=$('account').hidden=false;
+    $('access').hidden=true;
+    $('message').focus();
+  }catch(err){error(form,err.message);}
+  finally{$('authSubmit').disabled=false;}
+};
+function row(parent,left,right){
+  const line=node(parent,'div','','item');
+  node(line,'span',left);
+  node(line,'span',right);
+}
+function showCart(data){
+  cart=data;
+  const lines=$('lines'),totals=$('totals');
+  lines.replaceChildren();
+  totals.replaceChildren();
+  $('count').textContent=cart.items.length+(cart.items.length===1?' dish':' dishes');
+  if(!cart.items.length)node(lines,'p','No dishes yet.');
+  for(const i of cart.items){
+    row(lines,i.quantity+' × '+(i.name??i.dish.name),money(i.subtotal));
+    node(lines,'small',typeof i.restaurant==='string'?i.restaurant:i.restaurant.name);
+  }
+  row(totals,'Total',money(cart.total));
+  row(totals,'ETA',cart.items.length?cart.eta_minutes+' min':'—');
+  row(totals,'Budget',money(cart.budget));
+  for(const message of cart.errors)node(totals,'p',message,'error');
+  $('preview').disabled=busy||!cart.items.length||!!cart.errors.length;
+}
+function scroll(){const log=$('messages');log.scrollTop=log.scrollHeight;}
+function bubble(text,cls='bubble'){
+  $('welcome').hidden=true;
+  const el=node($('messages'),'div',text,cls);
+  scroll();
+  return el;
+}
+function clearApproval(){reply=undefined;$('approval').hidden=true;}
+async function send(message){
+  if(busy||!message.trim())return;
+  busy=true;
+  const reply_to=reply;
+  clearApproval();
+  $('message').value='';
+  bubble(message,'bubble me');
+  for(const id of ['send','preview','profileBtn','yes','no'])$(id).disabled=true;
+  $('progress').textContent='Genie is working…';
+  let text,trace,done=false;
+  function event(e){
+    if(e.type==='text'){
+      text??=bubble('');
+      text.textContent+=e.text;
+    }else if(e.type==='tool_start'){
+      text=undefined;
+      trace=bubble(labels[e.name]+'…','trace');
+    }else if(e.type==='tool_result' && trace){
+      trace.textContent=labels[e.name]+' · '+e.summary;
+    }else if(e.type==='cart')showCart(e.cart);
+    else if(e.type==='confirmation'){
+      reply=e.turn;
+      $('question').textContent=(e.stage===2?'Confirm again · ':'Confirm order · ')+money(e.total);
+      $('approval').hidden=false;
+    }else if(e.type==='error')bubble(e.message,'bubble error');
+    else if(e.type==='done')done=true;
+    scroll();
+  }
+  try{
+    const res=await api('chat',{message,conversation_id,reply_to});
+    const stream=res.body.pipeThrough(new TextDecoderStream());
+    let pending='';
+    for await(const chunk of stream){
+      const lines=(pending+chunk).split('\n');
+      pending=lines.pop();
+      for(const line of lines)if(line)event(JSON.parse(line));
+    }
+    if(!done)throw Error('Connection interrupted. Check your cart or order status.');
+  }catch(err){
+    clearApproval();
+    bubble(err.message,'bubble error');
+    try{showCart(await api('cart'));}catch{}
+  }finally{
+    busy=false;
+    for(const id of ['send','profileBtn','yes','no'])$(id).disabled=false;
+    $('progress').textContent='Keep your delivery address in Profile.';
+    showCart(cart);
+    $('message').focus();
+  }
+}
+$('compose').onsubmit=e=>{e.preventDefault();send($('message').value.trim());};
+$('yes').onclick=()=>send('Yes');
+$('no').onclick=()=>send('No');
+$('preview').onclick=()=>send('Review cart');
+
