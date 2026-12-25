@@ -28,7 +28,7 @@ export function liveOrders(db:DatabaseSync,clock:()=>number):RequestHandler {
     const poll=setInterval(()=>{
       try {
         if (res.destroyed||res.writableEnded) return cleanup();
-        if (authenticate(db,req.get('Authorization'))!==user) return res.end();
+        if (authenticate(db,res.locals.authorization)!==user) return res.end();
         emit(read());
         if (!res.writableEnded && ++ticks%15===0 && !res.write(': keepalive\n\n')) res.end();
       } catch { res.end(); }

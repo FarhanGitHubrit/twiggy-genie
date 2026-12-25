@@ -259,7 +259,7 @@ npm.cmd test
 npm.cmd start
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The Express app serves public/ directly from the project root. No separate frontend server is needed. The page keeps its bearer token in JavaScript memory. Sign out, reload, or 30 minutes of inactivity clears the page session. The server-side bearer still has the existing 24-hour expiry. Use Profile to update address, diet, city, allergens and default INR budget. Keep private information out of chat.
+Open [http://localhost:3000](http://localhost:3000). The Express app serves public/ directly from the project root. No separate frontend server is needed. The browser uses a host-only HttpOnly session cookie. Normal and hard refresh restore your profile and personal cart while the server session is valid. Chat history and pending chat confirmations remain page-specific. The server enforces a fixed 24-hour expiry. Sign out on shared devices to revoke the current session and clear the cookie. Browser session cookies can disappear when the browser closes. Use Profile to update address, diet, city, allergens and default INR budget. Keep private information out of chat.
 
 ### Local demo
 

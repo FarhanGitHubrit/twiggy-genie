@@ -19,6 +19,10 @@ function digest(token: string) {
   return createHash('sha256').update(token).digest('hex');
 }
 
+export function revoke(db:DatabaseSync,token:string) {
+  db.prepare('DELETE FROM sessions WHERE token_hash=?').run(digest(token));
+}
+
 function issue(db: DatabaseSync, user: number) {
   const token = randomBytes(32).toString('base64url');
   db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES (?,?,?)')

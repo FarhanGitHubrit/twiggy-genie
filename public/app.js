@@ -6,18 +6,13 @@ if(invitation){
   history.replaceState(null,'',location.pathname);
   $('inviteNotice').hidden=false;
 }
-let token,signup=false,reply,busy=false,cart,profile;
+let signup=false,reply,busy=false,cart,profile;
 let recognition, listening=false, muted=false, latestReply='';
 // Injectable interfaces keep speech UI regressions reproducible without a microphone.
 export const speechTestHooks={
   startRecognition, stopRecognition, speakLatest, stopVoice,
   capabilities:()=>({recognition:!!(window.SpeechRecognition||window.webkitSpeechRecognition),output:!!(window.speechSynthesis && window.SpeechSynthesisUtterance)})
 };
-let idle;
-function resetIdle(){
-  clearTimeout(idle);
-  if(token)idle=setTimeout(()=>{watch?.abort();token=null;location.reload();},30*60*1000);
-}
 function stopRecognition(){
   if(recognition){try{recognition.stop();}catch{} recognition=null;}
   listening=false;
@@ -65,7 +60,6 @@ function speakLatest(){
     window.speechSynthesis.speak(utterance);
   }catch{failed();}
 }
-for(const name of ['keydown','pointerdown'])document.addEventListener(name,resetIdle);
 const labels={
   search_restaurants:'Searching restaurants',get_menu:'Reading menu',add_to_cart:'Updating cart',
   view_cart:'Checking cart',preview_order:'Preparing preview',place_order:'Checking consent',
@@ -80,10 +74,10 @@ function node(parent,tag,text,cls=''){
 }
 function error(form,text){form.querySelector('.error').textContent=text;}
 async function api(path,body,method=body?'POST':'GET'){
-  const res=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json',
-    ...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body),redirect:'error'});
-  if (res.status===401 && token) {watch?.abort();token=null;location.reload();throw Error('Session expired');}
-  if (!res.ok) throw Error((await res.json()).error||'Request failed');
+  const res=await fetch('/api/'+path,{method,credentials:'same-origin',headers:{
+    'Content-Type':'application/json','X-Twiggy-Client':'browser'},body:JSON.stringify(body),redirect:'error'});
+  if (res.status===401 && !$('workspace').hidden) {watch?.abort();location.reload();throw Error('Session expired');}
+  if (!res.ok) throw Object.assign(Error((await res.json()).error||'Request failed'),{status:res.status});
   return path==='chat'?res:res.json();
 }
 function fields(form){
@@ -106,7 +100,12 @@ function mode(create){
 }
 $('signup').onclick=()=>mode(true);
 $('login').onclick=()=>mode(false);
-$('logout').onclick=()=>{stopRecognition();stopVoice();watch?.abort();token=null;location.reload();};
+$('logout').onclick=async()=>{
+  $('logout').disabled=true;
+  stopRecognition();stopVoice();watch?.abort();
+  try{await api('session/logout',{});location.reload();}
+  catch{$('logout').disabled=false;bubble('Sign-out failed. Please retry.');}
+};
 $('profileFields').append($('fields').content.cloneNode(true));
 function showProfile(data){
   profile=data;
@@ -131,6 +130,23 @@ $('edit').onsubmit=async e=>{
     bubble('Profile updated. Review your cart again before confirming.');
   }catch(err){error($('edit'),err.message);}
 };
+async function restore(){
+  const user=await api('profile');
+  const savedCart=await api('cart');
+  showProfile(user);
+  showCart(savedCart);
+  $('workspace').hidden=$('account').hidden=false;
+  $('access').hidden=true;
+  $('message').focus();
+  if(invitation) $('groups').click();
+}
+window.addEventListener('pageshow',event=>{
+  if(event.persisted){location.reload();return;}
+  restore().catch(err=>{
+    $('access').hidden=false;
+    if(err.status!==401)error($('auth'),'Session check failed. Reload to retry.');
+  });
+});
 $('auth').onsubmit=async e=>{
   e.preventDefault();
   const form=$('auth');
@@ -138,15 +154,9 @@ $('auth').onsubmit=async e=>{
   error(form,'');
   try{
     const data=signup?fields(form):Object.fromEntries(new FormData(form));
-    token=(await api(signup?'auth/signup':'auth/login',data)).token;
-    resetIdle();
+    await api(signup?'session/signup':'session/login',data);
     form.reset();
-    showProfile(await api('profile'));
-    showCart(await api('cart'));
-    $('workspace').hidden=$('account').hidden=false;
-    $('access').hidden=true;
-    $('message').focus();
-    if(invitation) $('groups').click();
+    await restore();
   }catch(err){error(form,err.message);}
   finally{$('authSubmit').disabled=false;}
 };
@@ -266,8 +276,8 @@ async function follow({order_id,status}){
   for(let attempt=0;attempt<4&&!signal.aborted&&!terminal();attempt++){
     try{
       const res=await fetch('/api/orders/'+order_id+'/events',{signal,redirect:'error',
-        headers:{Authorization:'Bearer '+token,'Last-Event-ID':order_id+'-'+status}});
-      if(res.status===401){panel.textContent+=' · Sign in again to track.';return;}
+        headers:{'Last-Event-ID':order_id+'-'+status}});
+      if(res.status===401){location.reload();return;}
       if(!res.ok)throw Error();
       let pending='';
       for await(const chunk of res.body.pipeThrough(new TextDecoderStream())){

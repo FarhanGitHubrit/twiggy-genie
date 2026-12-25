@@ -4,7 +4,7 @@ Phase 1 connects src/server.ts to the Express app in src/api and node:sqlite in 
 
 ## M1 Account and profile
 
-POST /api/auth/signup accepts a flat profile with email and password. POST /api/auth/login accepts email and password. POST /api/eval/token accepts only the four evaluation fields and always inserts a fresh credentialless user. GET and PATCH /api/profile derive identity exclusively from a validated bearer session. See README.md for executable requests and test commands.
+POST /api/auth/signup accepts a flat profile with email and password. POST /api/auth/login accepts email and password. POST /api/eval/token accepts only the four evaluation fields and always inserts a fresh credentialless user. GET and PATCH /api/profile derive identity from a validated browser or bearer session. See README.md for executable requests and test commands.
 
 ### Storage and migrations
 
@@ -24,7 +24,7 @@ Profile mutations merge only validated fields in a transaction. Exact coordinate
 
 ### API boundary
 
-The shared bearer middleware supplies the user ID for the commerce router. GET /api/restaurants and GET /api/restaurants/:id/menu provide filtered catalog pages. GET /api/cart reads the summary. POST /api/cart/items performs an add, set, removal or swap. POST /api/orders/preview issues a preview. POST /api/orders/place is the sole creation path and handles both consent stages. GET /api/orders/:id and POST /api/orders/:id/cancel scope reads and writes by user and order. See the [HTTP contract](README.md#phase-3-commerce-api) for input fields, status codes and examples.
+The shared authentication middleware supplies the user ID for the commerce router. GET /api/restaurants and GET /api/restaurants/:id/menu provide filtered catalog pages. GET /api/cart reads the summary. POST /api/cart/items performs an add, set, removal or swap. POST /api/orders/preview issues a preview. POST /api/orders/place is the sole creation path and handles both consent stages. GET /api/orders/:id and POST /api/orders/:id/cancel scope reads and writes by user and order. See the [HTTP contract](README.md#phase-3-commerce-api) for input fields, status codes and examples.
 
 ### Shared constraints
 
@@ -83,7 +83,7 @@ The [tool examples and error contract](README.md#tool-contracts-and-examples) co
 
 ### Request and model loop
 
-Express serves the plain HTML, CSS and JavaScript in public/ and mounts POST /api/chat after shared bearer authentication. The browser reads NDJSON and writes model and catalog strings with textContent. Its in-memory login is cleared on reload, sign-out or idle timeout. See the [streaming contract](README.md#streaming-request) for fields and examples.
+Express serves the plain HTML, CSS and JavaScript in public/ and mounts POST /api/chat after shared session authentication. The browser reads NDJSON and writes model and catalog strings with textContent. On page load it fetches the authenticated profile and cart before showing the workspace. The old 30-minute page inactivity reset has been removed. See the [streaming contract](README.md#streaming-request) for fields and examples.
 
 src/api/chat.ts serializes active turns per user within the Express process. Conversation keys combine authenticated identity and a UUID. The map holds at most 500 conversations and evicts entries inactive for 30 minutes on the next request. Retained context is limited to six user/assistant exchanges and 50 recent dish IDs. A restart loses conversational context and pending chat approvals. Database carts and orders survive. This design assumes one Express process.
 
@@ -156,7 +156,7 @@ GET /api/orders/:id/events authenticates before opening SSE and checks ownership
 
 Schema version 4 adds group_orders, group_members and contributions. The host occupies seat 1. A composite foreign key binds each contribution to a group and authenticated owner. A dish can appear on multiple seats. A unique order reference binds the completed group to a host-owned order. A receipt preserves the original per-seat names, quantities and prices after checkout. The host can track or cancel the order through existing ownership checks. Group orders are excluded from personal preference ranking.
 
-Group routes use the existing bearer middleware, strict request schemas and no-store responses. Group ordering does not add MCP tools or expose group operations to Gemini.
+Group routes use the shared session middleware, strict request schemas and no-store responses. Group ordering does not add MCP tools or expose group operations to Gemini.
 
 | Route under /api/groups | Purpose |
 | --- | --- |
@@ -174,3 +174,11 @@ Group operations serialize membership checks and changes in immediate SQLite tra
 A group_id on confirmations separates group approvals from personal ones. The existing confirmation ledger requires a host cart owner row but group checkout never reads or clears personal lines. Group version changes on joins, edits and profile updates. The five-minute snapshot digest also covers the group ID, ordered membership and profiles, individual contributions and recomputed aggregate cart. New previews retire prior unused group approvals. The shared placement service checks scope, expiry, digest and challenge, combines duplicate dish IDs into order lines and consumes the credential once. Above 200000 paise the first consent returns HTTP 202 and a separate acknowledgement challenge. Saving the receipt, closing invitations and finalizing the order share one transaction. Failure rolls everything back.
 
 The group dialog uses manual refresh. One order closes a group permanently, including after cancellation. Automated verification covered stale snapshots, scope isolation, competing placements and forced receipt rollback. Two headless Chrome runs verified the normal and high-value paths. No changes to the M6 evaluation or the eight MCP schemas were required.
+
+### Browser session restoration
+
+POST /api/session/signup and /api/session/login use the same validation, scrypt and SQLite session issuance as the bearer endpoints. Their JSON contains only an ok flag. They rotate any previous browser session and set a host-only HttpOnly SameSite=Strict cookie scoped to /api. Secure applies on direct HTTPS and when MCP_PUBLIC_ORIGIN specifies the canonical HTTPS reverse proxy origin. Do not expose plain HTTP outside trusted local development. Cookies are shared across ports on a host.
+
+Session endpoints and cookie-authenticated writes require the matching Origin and X-Twiggy-Client browser header. No cross-origin access is enabled. An explicit Authorization header takes precedence even when invalid. External /api/auth and evaluator token responses stay unchanged. The MCP endpoint accepts only bearer credentials. The server supplies the validated credential to its own MCP bridge and revalidates it during live tracking. The frontend stores no credential in Web Storage.
+
+POST /api/session/logout deletes the current session digest and expires its cookie. Expired or revoked cookies receive a 401 and a clearing cookie on validation. Reload does not extend server expiry. Browser tabs sharing one cookie jar share a login. Regular and private contexts use separate jars.

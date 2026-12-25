@@ -50,7 +50,7 @@ export function chat(db:DatabaseSync,clock:()=>number,model:Model):RequestHandle
         throw new Rejected('PRIVATE','Keep addresses in your profile and leave credentials out of chat.');
       const host=req.socket.localAddress==='::1'?'[::1]':'127.0.0.1';
       const origin=process.env.MCP_PUBLIC_ORIGIN||'http://'+host+':'+req.socket.localPort;
-      bridge=await connect(new URL('/mcp',origin),req.get('Authorization')!,signal,send);
+      bridge=await connect(new URL('/mcp',origin),res.locals.authorization,signal,send);
       await turn(state,message,reply_to,bridge,model,signal,clock,send,profile.city,()=>preferences(db,user));
     } catch(error) {
       state.pending=undefined;
