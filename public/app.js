@@ -173,6 +173,7 @@ $('auth').onsubmit=async e=>{
       err.status===400&&signup?'Check your email, password and budget. For allergens, use comma-separated names such as peanut, dairy or gluten.':
       err.status===400?'Enter a valid email and a password of at least 8 characters.':err.message;
     error(form,reason);
+    $('authError').focus();
   }
   finally{$('authSubmit').disabled=false;}
 };

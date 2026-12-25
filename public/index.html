@@ -28,10 +28,10 @@
     <p>Tell Genie your cravings, budget and preferences.</p>
     <div class="portrait">
       <img src="/chef.svg" width="620" height="480" alt="Genie, a floating robot chef holding a bowl of rice, paneer and naan">
-      <span>Something spicy, please.</span>
+      <span>Something spicy, under ₹300.</span>
     </div>
   </div>
-  <form id="auth" aria-labelledby="authTitle">
+  <form id="auth" aria-labelledby="authTitle" aria-describedby="authHint authError">
     <h2 id="authTitle">Welcome back</h2>
     <p id="authHint">Sign in to your Twiggy Genie account.</p>
     <p id="inviteNotice" hidden>Sign in or create an account to join a group order.</p>
@@ -47,11 +47,11 @@
       <button type="button" id="reveal" aria-label="Show password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="M3 3 21 21"/></svg></button>
     </div>
     <div id="signupFields" hidden></div>
-    <p class="error" role="alert"></p>
+    <p id="authError" class="error" role="alert" tabindex="-1"></p>
     <button class="primary" id="authSubmit"><span id="submitText">Sign in</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
     <p class="switch" id="newHere">New to Twiggy Genie? <button type="button" id="signup">Create an account</button></p>
     <p class="switch" id="returning" hidden>Already have an account? <button type="button" id="login">Sign in</button></p>
-    <p class="demo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>Simulated orders only. No real payments.</p>
+    <p class="demo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>Simulated orders. No payments.</p>
   </form>
 </section>
 <section id="workspace" hidden>
