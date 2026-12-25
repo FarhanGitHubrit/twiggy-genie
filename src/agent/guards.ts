@@ -2,8 +2,30 @@
 import type { Cart } from './bridge.ts';
 
 export type Rules=Cart['constraints'];
-export const affirmative=/^(?:yes(?: please|,? confirm(?: (?:the )?order)?)?|confirm(?: (?:my |the )?order)?|place (?:my |the )?order)[.!]?$/i;
-export const decline=/^(?:no(?: thanks)?|stop|never mind|cancel|do not order|don't order)[.!]?$/i;
+export const affirmative=/^(?:yes(?: please|,? confirm(?: (?:the )?order)?)?|confirm(?: (?:my |the )?order)?|place (?:my |the )?order|haa?n(?:,? (?:ji|please|confirm|(?:order )?(?:confirm |place )?(?:karo|kijiye|kar do|kar dijiye)))?|हा[ँं](?:,? (?:जी|प्लीज|(?:ऑर्डर )?(?:कन्फर्म |पुष्टि )?(?:करो|करें|कर दो|कीजिए)))?|(?:order )?confirm (?:karo|kar do|kijiye))[.!।]?$/i;
+export const decline=/^(?:no(?: thanks)?|stop|never mind|cancel|do not order|don't order|nahi(?: ji| thanks)?|nahin(?: ji)?|rehne do|order mat karo|ऑर्डर मत करो|रहने दो|mat karo|mat kijiye|नहीं(?: जी)?|नही(?: जी)?|मत करो|मत कीजिए)[.!।]?$/i;
+
+const terms:Record<string,string>={
+  एक:'ek',दो:'do',तीन:'teen',चार:'chaar',पांच:'paanch',पाँच:'paanch',मुझे:'mujhe',
+  प्लेट:'plate',लोगों:'log',के:'ke',लिए:'liye',कर:'kar',करो:'karo',
+  रुपये:'rs',रुपए:'rs',तक:'tak',में:'mein',अंदर:'andar',से:'se',कम:'kam',बजट:'budget',
+  शाकाहारी:'veg',वेज:'veg',जैन:'jain',तीखा:'teekha',तीखी:'teekhi',मिनट:'minutes',
+  बिना:'bina',नहीं:'nahi',मत:'mat',और:'aur',एलर्जी:'allergy',
+  मूंगफली:'peanut',मूँगफली:'peanut',दूध:'milk',अंडा:'egg',अंडे:'egg',सोया:'soy',
+  पनीर:'paneer',बिरयानी:'biryani',डोसा:'dosa',दाल:'dal',चावल:'rice',चिकन:'chicken'
+};
+export function normalize(text:string) {
+  return text.normalize('NFKC').toLowerCase().replace(/[०-९]/g,d=>String(d.charCodeAt(0)-2406))
+    .replace(/[\p{L}\p{M}]+/gu,w=>Object.hasOwn(terms,w)?terms[w]:w)
+    .replace(/\b(?:moongfali|mungfali|moongphali|mungphali)\b/g,'peanut')
+    .replace(/\b(?:doodh|dudh)\b/g,'milk').replace(/\band[ae]\b/g,'egg')
+    .replace(/\b(?:shaakaahari|shaakahari|shakahari)\b/g,'vegetarian')
+    .replace(/\b(?:kam teekha|kam tikha|halka)\b/g,'mild')
+    .replace(/\b(?:tez|teekha|teekhi|tikha|mirchi)\b/g,'spicy')
+    .replace(/\b(?:bina|bagair)\b/g,'without').replace(/\baur\b/g,'and')
+    .replace(/₹|\b(?:rupaye|rupay|rupees?|rs|inr)(?![a-z])\.?/g,' ₹ ')
+    .replace(/(\d),(\d{3})/g,'$1$2').replace(/\s+/g,' ').trim();
+}
 
 // Never forward stored contact details or credentials supplied in place of a food request.
 export function privateInput(text:string,address?:string|null) {
@@ -28,15 +50,21 @@ export function safeCart(cart:Cart) {
 // Explicit user limits remain binding even if Gemini omits or weakens a filter.
 export function stated(text:string):Rules {
   const rules:Rules={};
-  const q=text.toLowerCase().replace(/(\d),(\d{3})/g,'$1$2');
+  const q=normalize(text);
+  for (const m of q.matchAll(/(₹\s*)?(\d+(?:\.\d{1,2})?)\s*(₹)?\s*(se kam|(?:ke )?andar|tak|mein|me\b|ka budget|budget)?/g)) {
+    if (!m[1] && !m[3] && !m[4]) continue;
+    const cap=(Math.round(Number(m[2])*100)-(m[4]==='se kam'?1:0))/100;
+    rules.max_total=Math.min(rules.max_total??Infinity,cap);
+  }
   for (const match of q.matchAll(/(under|below|less than|up to|within|at most|maximum|max|budget(?: of)?|<=|≤|<)\s*(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d{1,2})?)\s*(minutes?|mins?|\b)/g)) {
     const n=Number(match[2]);
     if (match[3]) rules.max_eta=n;
-    else rules.max_total=/^(under|below|less than|<)$/.test(match[1]) ? (Math.round(n*100)-1)/100 : n;
+    else rules.max_total=Math.min(rules.max_total??Infinity,/^(under|below|less than|<)$/.test(match[1]) ? (Math.round(n*100)-1)/100 : n);
   }
   const time=q.match(/\b(\d+)\s*(?:minutes?|mins?)\b/);
   if (time) rules.max_eta=Number(time[1]);
-  if (/\bspicy\b/.test(q) && !/\b(?:not|less|non)[ -]spicy/.test(q)) rules.min_spice=3;
+  if (/\b(?:mild|spicy nahin?)\b/.test(q)) rules.max_spice=2;
+  else if (/\bspicy\b/.test(q) && !/\b(?:not|less|non|mild)[ -]spicy\b/.test(q)) rules.min_spice=3;
   if (/\bjain\b/.test(q)) rules.diet='jain';
   else if (/\b(?:veg|vegetarian)\b/.test(q) && !/\bnon[ -]?veg/.test(q)) rules.diet='veg';
   else if (/\beggetarian\b/.test(q)) rules.diet='eggetarian';
@@ -46,6 +74,9 @@ export function stated(text:string):Rules {
   const list=new RegExp('(?:no|without|avoid|allergic to|exclude|free of)\\s+('+names+')((?:\\s*(?:,|and|or|/)\\s*(?:and\\s+)?(?:'+names+')\\b)+)','g');
   for (const match of q.matchAll(list))
     found.push(...match[2].match(new RegExp('\\b(?:'+names+')\\b','g'))??[]);
+  const group='(?:'+names+')(?:\\s*(?:,|and|or|/)\\s*(?:'+names+'))*';
+  const suffix=new RegExp('\\b('+group+')\\s+(?:ke without|se allergy|ki allergy|allergy|nahin?|mat|avoid)\\b','g');
+  for (const m of q.matchAll(suffix)) found.push(...m[1].match(new RegExp(names,'g'))??[]);
   if (found.length) rules.allergens=evaluation.shape.allergens.parse(found);
   return rules;
 }
@@ -68,14 +99,15 @@ export function combine(a:Rules,b:Rules):Rules {
 // Keep actual dish keywords, explicit name searches and the original model call intact.
 export function catalogKeywords(args:Record<string,unknown>,rules:Rules,message:string) {
   if (typeof args.q!=='string' || /\b(?:named|called|containing)\b|["“]/i.test(message)) return args;
-  const words=args.q.trim().split(/\s+/);
+  const words=args.q.replace(/[\p{Script=Devanagari}]+/gu,w=>normalize(w)).trim().split(/\s+/);
   const remaining=words.filter(word=>{
-    const term=word.toLowerCase();
+    const term=normalize(word);
+    if (word.toLowerCase()==='mirchi') return true;
     if (term==='spicy' && (rules.min_spice??0)>=3) return false;
     if ((term==='veg'||term==='vegetarian') && rules.diet==='veg') return false;
     return !rules.diet || term!==rules.diet;
   });
-  if (remaining.length===words.length) return args;
+  if (remaining.length===words.length && words.join(' ')===args.q.trim()) return args;
   const {q,...other}=args;
   if (!remaining.some(word=>!/^(?:something|anything|food|dish(?:es)?|meal(?:s)?)$/i.test(word))) return other;
   return {...other,q:remaining.join(' ')};
@@ -83,8 +115,15 @@ export function catalogKeywords(args:Record<string,unknown>,rules:Rules,message:
 
 // Extract explicit serving counts, independently of price, ETA and order numbers.
 export function servings(text:string) {
+  const q=normalize(text);
+  const hindi=q.match(/(?:^(?:please )?(?:order |mujhe |mere liye )?|\b(?:mujhe|order|chahiye) )([1-9]\d{0,3}|ek|do|teen|chaar|char|paanch|panch|chhe|saat|aath|nau|das)\b(?!\s*(?:₹|minutes?|mins?|tak|se kam|ke andar|mein|budget|baje|#|not|you|we|i |they))/)
+    ??q.match(/\b([1-9]\d{0,3}|ek|do|teen|chaar|paanch) (?:plates?|portions?|log(?:on)? ke liye)\b/);
+  if (hindi) {
+    const counts:Record<string,number>={ek:1,do:2,teen:3,chaar:4,char:4,paanch:5,panch:5,chhe:6,saat:7,aath:8,nau:9,das:10};
+    return counts[hindi[1]]??Number(hindi[1]);
+  }
   const word='([1-9]\\d{0,3}|one|two|three|four|five|six|seven|eight|nine|ten)';
-  const found=text.match(new RegExp('(?:\\bfor\\s+|^(?:please\\s+)?(?:order|get me|bring me)\\s+)'+word+'\\b(?!\\s*(?:minutes?|mins?|rupees?|inr|rs\\b))','i'));
+  const found=q.match(new RegExp('(?:\\bfor\\s+|^(?:please\\s+)?(?:order|get me|bring me)\\s+)'+word+'\\b(?!\\s*(?:minutes?|mins?|₹|tak|se kam|ke andar|mein|budget))','i'));
   if (!found) return;
   const value=found[1].toLowerCase();
   if (/^for/i.test(found[0]) && Number(value)>20) return;

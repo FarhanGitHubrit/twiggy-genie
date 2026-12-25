@@ -94,7 +94,7 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
     state.rules={};
     return finish();
   }
-  if (/^(?:yes|confirm|ok|sure|maybe)\b/i.test(message) && prior)
+  if (prior && /^(?:(?:yes|confirm|ok|sure|maybe|haa?n|nahin?|agar|shayad|theek)\b|हा[ंँ]|नहीं|अगर|शायद|ठीक)/i.test(message))
     return ask('I stopped the confirmation. What would you like to change?');
   if (/^(?:preview(?: my)?(?: cart| order)?|check ?out|review cart)$/i.test(message))
     return preview();

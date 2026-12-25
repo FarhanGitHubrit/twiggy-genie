@@ -3,6 +3,11 @@ const money=value=>'₹'+Number(value).toFixed(2);
 const conversation_id=crypto.randomUUID();
 let token,signup=false,reply,busy=false,cart,profile;
 let recognition, listening=false, muted=false, latestReply='';
+// Injectable interfaces keep speech UI regressions reproducible without a microphone.
+export const speechTestHooks={
+  startRecognition, stopRecognition, speakLatest, stopVoice,
+  capabilities:()=>({recognition:!!(window.SpeechRecognition||window.webkitSpeechRecognition),output:!!(window.speechSynthesis && window.SpeechSynthesisUtterance)})
+};
 let idle;
 function resetIdle(){
   clearTimeout(idle);
@@ -15,7 +20,7 @@ function stopRecognition(){
   if(button){button.setAttribute('aria-pressed','false');button.textContent='Start microphone';}
 }
 function stopVoice(){
-  if('speechSynthesis' in window)window.speechSynthesis.cancel();
+  window.speechSynthesis?.cancel();
   $('speak').setAttribute('aria-pressed','false');
 }
 function startRecognition(){
@@ -38,16 +43,22 @@ function startRecognition(){
   }catch{$('speechStatus').textContent='Could not start speech recognition. Check microphone permission and retry.';stopRecognition();}
 }
 function speakLatest(){
-  if(muted||!latestReply||!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){
+  if(muted||!latestReply||!speechTestHooks.capabilities().output){
     $('speechStatus').textContent='Speech output is unavailable or muted. The written reply remains available.';return;
   }
   stopVoice();
-  const utterance=new SpeechSynthesisUtterance(latestReply);
-  utterance.lang=$('speechLanguage').value;
-  utterance.onend=()=>$('speak').setAttribute('aria-pressed','false');
-  utterance.onerror=()=>{$('speechStatus').textContent='Speech playback failed. The written reply remains available.';$('speak').setAttribute('aria-pressed','false');};
-  window.speechSynthesis.speak(utterance);
-  $('speak').setAttribute('aria-pressed','true');
+  const failed=()=>{
+    $('speechStatus').textContent='Speech playback failed. The written reply remains available.';
+    $('speak').setAttribute('aria-pressed','false');
+  };
+  try{
+    const utterance=new SpeechSynthesisUtterance(latestReply);
+    utterance.lang=$('speechLanguage').value;
+    utterance.onend=()=>$('speak').setAttribute('aria-pressed','false');
+    utterance.onerror=failed;
+    $('speak').setAttribute('aria-pressed','true');
+    window.speechSynthesis.speak(utterance);
+  }catch{failed();}
 }
 for(const name of ['keydown','pointerdown'])document.addEventListener(name,resetIdle);
 const labels={
@@ -228,7 +239,7 @@ $('stopSpeech').onclick=()=>{stopVoice();$('speechStatus').textContent='Speech o
 $('speechLanguage').onchange=()=>{if(listening)stopRecognition();stopVoice();};
 window.addEventListener('pagehide',()=>{stopRecognition();stopVoice();});
 if(!(window.SpeechRecognition||window.webkitSpeechRecognition))$('speechStatus').textContent='Speech recognition is unavailable in this browser. You can still type normally.';
-if(!('speechSynthesis' in window))$('speak').disabled=true;
+if(!speechTestHooks.capabilities().output)$('speak').disabled=true;
 
 let watch;
 window.addEventListener('pagehide',()=>watch?.abort());

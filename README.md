@@ -386,3 +386,13 @@ With the existing seeded setup, run `npm.cmd run dev` and open [Twiggy Genie](ht
 These shortcuts use the existing authenticated `POST /api/chat`. The browser opens `GET /api/orders/:id/events` with a bearer header after placement or tracking. Only one order streams per user at a time. Opening another replaces the earlier stream. The active page retries interruptions up to three times.
 
 Run `npm.cmd run build` and `npm.cmd test`. Phase 7A passed 51 tests including all 44 baseline tests. A separate headless Chrome check used an isolated seeded database and an accelerated lifecycle clock. Signup, a meal suggestion, preview, simulated placement, live ACCEPTED, a history-based preview and a 390 px width check passed. These paths require no Gemini request. The original m6-v1 evaluation remains 38/40 with zero committed violations and was not rerun for these additions.
+
+## Phase 7B · Voice and Hinglish
+
+Choose the speech language and press **Start microphone**. Recognition may use the browser provider's speech service. Review or edit the draft and press **Send** yourself. Even a spoken “हाँ जी” stays in the composer. Use **Speak latest reply** for playback. If speech fails or is unavailable, type normally and read the written response.
+
+Try “Mujhe do plate veg paneer order kar do, 800 रुपये तक, bina moongfali” or “मुझे दो प्लेट शाकाहारी पनीर बिरयानी ८०० रुपये तक दिखाओ”. Common number words, Hindi digits, diet terms, spice levels and exclusions feed the existing filters. “Tak” includes the limit and “se kam” excludes it. Spellings and complex requests can be misunderstood. Save dietary restrictions in Profile and review the preview.
+
+A current preview needs a separate explicit reply such as “haan ji” or “हाँ पुष्टि करें”. “Nahi” and “मत करो” decline. Conditional or unclear replies discard approval. Request another preview after ambiguity, expiry or a cart change. Above ₹2,000, confirm again against the new prompt.
+
+The build passed and all 57 tests passed, including six new regressions. Three use simulated browser speech APIs. Chrome microphone transcription and speech playback were previously verified manually. The [AI usage log](AI_USAGE.md) records the live Gemini smoke test, ₹368 preview and zero placements. The full M6 batch was left untouched.

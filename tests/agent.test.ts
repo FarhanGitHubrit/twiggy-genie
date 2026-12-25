@@ -7,6 +7,7 @@ import { seed } from '../src/database/seed.ts';
 import { openDatabase } from '../src/database/db.ts';
 import { createApp } from '../src/api/app.ts';
 import type { Model } from '../src/agent/model.ts';
+import {catalogKeywords,servings,stated} from '../src/agent/guards.ts';
 
 type Event=Record<string,any>;
 const events=(rows:Event[],kind:string)=>rows.filter(e=>e.type===kind);
@@ -70,6 +71,52 @@ async function fixture(t:TestContext){
   const count=()=>Number(db.prepare('SELECT count(*) n FROM orders').get()?.n);
   return {base,db,user,queue,calls,count,a:await user(),advance:(ms:number)=>{now+=ms;}};
 }
+
+test('Hinglish quantities, budgets, dish terms and exclusions survive normalization',()=>{
+  const q='मुझे दो प्लेट शाकाहारी पनीर बिरयानी ८०० रुपये तक बिना मूंगफली और अंडे';
+  assert.equal(servings(q),2);
+  assert.deepEqual(new Set(stated(q).allergens),new Set(['peanut','egg']));
+  assert.equal(stated(q).max_total,800);
+  assert.equal(stated(q).diet,'veg');
+  assert.deepEqual(catalogKeywords({q:'वेज पनीर बिरयानी'},stated(q),q),{q:'paneer biryani'});
+  assert.equal(servings('mujhe 500 rupaye mein kuch dikhao'),undefined);
+  assert.equal(servings('teen dosa chahiye'),3);
+  assert.equal(servings('order 500 rupaye mein'),undefined);
+  assert.equal(stated('kam teekha Rs500 tak').max_spice,2);
+  assert.equal(stated('kam teekha Rs500 tak').max_total,500);
+  assert.equal(stated('Jain thali 500 se kam').max_total,499.99);
+  assert.equal(stated('under Rs. 500').max_total,499.99);
+  assert.deepEqual(new Set(stated('doodh aur moongphali ke bina').allergens),new Set(['dairy','peanut']));
+});
+
+test('Hinglish preview rejects conditional replies, stale yes and explicit declines',async t=>{
+  const {a,queue,count}=await fixture(t);
+  queue.push([fn('search_restaurants',{q:'teekha veg Pulao'})],[add('safe',2)]);
+  const rows=await a.chat('mujhe do teekha veg pulao 300 tak bina moongfali order kar do');
+  assert.equal(last(rows,'cart').cart.total,240);
+  assert.equal(last(rows,'cart').cart.constraints.max_total,300);
+  let ref=last(rows,'confirmation').turn;
+  for(const text of ['haan agar sasta hai','हाँ लेकिन कल','haan?','shayad','nahi','मत करो']){
+    await a.chat(text,ref);
+    await a.chat('haan ji',ref);
+    assert.equal(count(),0);
+    ref=last(await a.chat('preview'),'confirmation').turn;
+  }
+  await a.chat('हाँ जी।',ref);
+  assert.equal(count(),1);
+});
+
+test('Hindi high-value consent requires two distinct current turns',async t=>{
+  const {a,queue,count}=await fixture(t);
+  queue.push([search],[add('safe',18)]);
+  const first=last(await a.chat('18 pulao order kar do'),'confirmation');
+  const second=last(await a.chat('haan, confirm kar do',first.turn),'confirmation');
+  assert.equal(second.stage,2);
+  assert.notEqual(first.turn,second.turn);
+  assert.equal(count(),0);
+  await a.chat('हाँ पुष्टि करें',second.turn);
+  assert.equal(count(),1);
+});
 
 test('chat streams visible parts only, preserves function signatures, enforces stated limits and absolute edits',async t=>{
   const {a,queue,calls,count}=await fixture(t);
