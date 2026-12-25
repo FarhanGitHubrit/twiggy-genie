@@ -300,6 +300,65 @@ test('attribute-only Gemini keyword does not hide matching seeded Bengaluru dish
   assert.equal(count(),0);
 });
 
+test('Hinglish generic Gemini keywords return all six eligible Bengaluru dishes through MCP',async t=>{
+  const {db,user,queue,calls,count}=await fixture(t);
+  seed(db);
+  const message='Mujhe ₹300 ke andar teekha veg khana order karna hai, bina moongfali, 30 minute ke andar.';
+  const rules=stated(message);
+  assert.deepEqual(rules,{max_total:300,max_eta:30,min_spice:3,diet:'veg',allergens:['peanut']});
+  assert.equal(servings(message),undefined);
+  for(const q of ['teekha veg khana','तीखा वेज खाना','khana','खाना']){
+    const customer=await user('veg',['peanut'],300,'Bengaluru');
+    queue.push([fn('search_restaurants',{q})],[{text:'Options.'}]);
+    const rows=await customer.chat(message);
+    assert.deepEqual(events(rows,'tool_result').filter(e=>e.name==='search_restaurants').map(e=>e.summary),
+      ['5 restaurants'],q);
+    const history=JSON.parse(calls.at(-1)!);
+    assert.equal(history.at(-2).parts[0].functionCall.args.q,q);
+    const output=history.at(-1).parts[0].functionResponse.response.output;
+    const dishes=output.options.flatMap((r:Event)=>r.dishes);
+    assert.equal(dishes.length,6);
+    assert.ok(dishes.every((d:Event)=>d.veg_type==='veg' && !d.allergens.includes('peanut') &&
+      d.spice_level>=3 && d.price<=300 && d.eta_minutes<=30));
+  }
+  assert.equal(count(),0);
+});
+
+test('an unsolicited model city cannot redirect Bengaluru search or cart constraints',async t=>{
+  const {db,user,queue,calls,count}=await fixture(t);
+  seed(db);
+  const customer=await user('veg',['peanut'],300,'Bengaluru');
+  queue.push([fn('search_restaurants',{city:'Pune'})],[{text:'Options.'}]);
+  await customer.chat('Mujhe ₹300 ke andar teekha veg khana order karna hai, bina moongfali, 30 minute ke andar.');
+  const output=JSON.parse(calls[1]).at(-1).parts[0].functionResponse.response.output;
+  assert.equal(output.total,5);
+  const dish_id=output.options[0].dishes[0].dish_id;
+  queue.push([fn('add_to_cart',{dish_id,quantity:1,constraints:{city:'Pune'}})]);
+  const preview=await customer.chat('Add the first option');
+  assert.equal(last(preview,'cart').cart.constraints.city,'Bengaluru');
+  assert.equal(last(preview,'confirmation').stage,1);
+  assert.equal(count(),0);
+});
+
+test('an explicit city search still reaches the requested catalog',async t=>{
+  const {db,user,queue,calls}=await fixture(t);
+  seed(db);
+  const customer=await user('veg',[],300,'Bengaluru');
+  queue.push([fn('search_restaurants',{city:'Delhi'})],[{text:'Options.'}]);
+  await customer.chat('Show dishes in Delhi');
+  const options=JSON.parse(calls[1]).at(-1).parts[0].functionResponse.response.output.options;
+  assert.ok(options.length);
+  for(const option of options)
+    assert.equal(db.prepare('SELECT city FROM restaurants WHERE id=?').get(option.restaurant_id)?.city,'Delhi');
+});
+
+test('Hinglish search retains meaningful dish terms and explicit literal names',()=>{
+  const rules={min_spice:3,diet:'veg' as const};
+  assert.deepEqual(catalogKeywords({q:'teekha veg Paneer Tikka'},rules,'teekha veg Paneer Tikka'),{q:'Paneer Tikka'});
+  assert.deepEqual(catalogKeywords({q:'खाना'},rules,'Find "खाना"'),{q:'खाना'});
+  assert.deepEqual(catalogKeywords({q:'Khazana Khana'},rules,'Find Khazana Khana'),{q:'Khazana Khana'});
+});
+
 test('mixed keywords preserve the dish and keep price, spice, ETA and exclusion filters',async t=>{
   const {a,queue,calls}=await fixture(t);
   queue.push([fn('search_restaurants',{q:'Spicy vegetarian rice'})],[{text:'Found rice.'}]);

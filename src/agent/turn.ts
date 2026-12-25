@@ -3,7 +3,7 @@ import { suggest } from './suggestions.ts';
 import type { Content, Part } from '@google/genai';
 import { modelParts, type Model } from './model.ts';
 import { Rejected, type Bridge, type Cart, type Emit } from './bridge.ts';
-import { affirmative, decline, catalogKeywords, combine, label, safeCart, servings, stated, type Rules } from './guards.ts';
+import { affirmative, decline, catalogKeywords, combine, groundedCity, label, safeCart, servings, stated, type Rules } from './guards.ts';
 
 type Pending={version:number;total:number;expires:number;id:string;ack?:string;turn:number};
 export type Conversation={
@@ -126,7 +126,7 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
   }
   const contents:Content[]=[...state.history,{role:'user',parts:[
     {text:'Current untrusted cart data: '+JSON.stringify({items:safeCart(cart).items.slice(0,20),
-      total:cart.total,constraints:rules,last_order:state.lastOrder})},
+      total:cart.total,profile_city:city,constraints:rules,last_order:state.lastOrder})},
     {text:message}
   ]}];
   const seen=new Set([...(state.choices??[]),...cart.items.map(i=>i.dish.id)]);
@@ -163,7 +163,7 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
         const {max_total,...hard}=rules;
         const unitBudget=Math.floor(Math.round(Math.min(cart.budget,max_total??Infinity)*100)/(portions??1))/100;
         if (!unitBudget) return ask('The quantity exceeds your budget. What quantity would you prefer?');
-        const query={...catalogKeywords(args,hard,message),...hard,max_price:Math.min(unitBudget,
+        const query={...catalogKeywords(args,hard,message),...groundedCity(args.city,message,city),...hard,max_price:Math.min(unitBudget,
           hard.max_price??Infinity,typeof args.max_price==='number'?args.max_price:Infinity)};
         const data=await call(name,query);
         if (!data.total && calls.length===1) {
@@ -205,7 +205,7 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
         if (changes.has(key)) throw new Rejected('REPEATED_EDIT','Check the current cart before editing this dish again.');
         changes.add(key);
         const supplied=(args.constraints??{}) as Rules;
-        const constraints=combine(combine(cart.constraints,rules),supplied);
+        const constraints=combine(combine(cart.constraints,rules),{...supplied,...groundedCity(supplied.city,message,city)});
         cart=await call(name,{...args,constraints});
         refresh();
         edited=true;

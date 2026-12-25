@@ -6,6 +6,7 @@ export const affirmative=/^(?:yes(?: please|,? confirm(?: (?:the )?order)?)?|con
 export const decline=/^(?:no(?: thanks)?|stop|never mind|cancel|do not order|don't order|nahi(?: ji| thanks)?|nahin(?: ji)?|rehne do|order mat karo|ऑर्डर मत करो|रहने दो|mat karo|mat kijiye|नहीं(?: जी)?|नही(?: जी)?|मत करो|मत कीजिए)[.!।]?$/i;
 
 const terms:Record<string,string>={
+  बेंगलुरु:'bengaluru',बैंगलोर:'bengaluru',मुंबई:'mumbai',दिल्ली:'delhi',हैदराबाद:'hyderabad',चेन्नई:'chennai',पुणे:'pune',
   एक:'ek',दो:'do',तीन:'teen',चार:'chaar',पांच:'paanch',पाँच:'paanch',मुझे:'mujhe',
   प्लेट:'plate',लोगों:'log',के:'ke',लिए:'liye',कर:'kar',करो:'karo',
   रुपये:'rs',रुपए:'rs',तक:'tak',में:'mein',अंदर:'andar',से:'se',कम:'kam',बजट:'budget',
@@ -25,6 +26,15 @@ export function normalize(text:string) {
     .replace(/\b(?:bina|bagair)\b/g,'without').replace(/\baur\b/g,'and')
     .replace(/₹|\b(?:rupaye|rupay|rupees?|rs|inr)(?![a-z])\.?/g,' ₹ ')
     .replace(/(\d),(\d{3})/g,'$1$2').replace(/\s+/g,' ').trim();
+}
+
+// A valid model-supplied city still needs support in the user's request.
+// Leave malformed values to the ordinary MCP validators.
+export function groundedCity(value:unknown,message:string,profileCity:string) {
+  const parsed=evaluation.shape.city.safeParse(value);
+  if (!parsed.success) return {};
+  const words=normalize(message).replace(/\bbangalore\b/g,'bengaluru').split(/[^a-z]+/);
+  return {city:words.includes(parsed.data.toLowerCase())?parsed.data:profileCity};
 }
 
 // Never forward stored contact details or credentials supplied in place of a food request.
@@ -107,9 +117,11 @@ export function catalogKeywords(args:Record<string,unknown>,rules:Rules,message:
     if ((term==='veg'||term==='vegetarian') && rules.diet==='veg') return false;
     return !rules.diet || term!==rules.diet;
   });
-  if (remaining.length===words.length && words.join(' ')===args.q.trim()) return args;
   const {q,...other}=args;
-  if (!remaining.some(word=>!/^(?:something|anything|food|dish(?:es)?|meal(?:s)?)$/i.test(word))) return other;
+  // Gemini may send only the generic noun after translating the filters itself.
+  // Keep it in multiword names whenever a specific keyword remains.
+  if (remaining.every(word=>/^(?:something|anything|food|khaana|khana|खाना|dish(?:es)?|meal(?:s)?)$/i.test(word))) return other;
+  if (remaining.length===words.length && words.join(' ')===args.q.trim()) return args;
   return {...other,q:remaining.join(' ')};
 }
 
