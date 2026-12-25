@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 480" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<style>
+@media(prefers-reduced-motion:no-preference){
+ #genie{animation:float 6s ease-in-out infinite}
+ #pepper{animation:float 5s ease-in-out -2s infinite}
+ #herb{animation:float 7s ease-in-out -3s infinite}
+ @keyframes float{50%{transform:translateY(-6px)}}
+}
+</style>
+<defs>
+ <g id="leaf"><path d="M0 0Q-38-5-33-39-2-38 0 0" fill="#588369"/><path d="M2 3-24-27" stroke="#315749" stroke-width="2"/></g>
+ <g id="cube" stroke="#bc6639" stroke-width="1.8">
+  <path d="m0 0 21-11 23 8-22 13z" fill="#ffe4a5"/>
+  <path d="m0 0 22 10v24L1 24z" fill="#eda34d"/><path d="m22 10 22-13-1 24-21 13z" fill="#cf7339"/>
+  <path d="m9 1 8 3m8-9 8 3M6 11l5 3" stroke-width="3"/>
+ </g>
+ <g id="star" fill="#d69441"><path d="M0-18Q2-2 15 0 2 2 0 18-2 2-15 0-2-2 0-18"/></g>
+ <g id="grain" stroke="#d99c50" stroke-width="3.5"><path d="m0 0 6-3m4 8 5 2m3-12 5 1m2 9 5-4m1 12 6-1"/></g>
+</defs>
+<!-- Lavender backdrop and a single orbit -->
+<path fill="#e4ddf3" d="M78 280C64 168 185 125 243 100 390 37 529 103 547 240c22 159-110 202-241 189C164 415 96 398 78 280"/>
+<path stroke="#c7b6df" stroke-width="1.7" d="M78 337C0 280 151 174 301 132S587 90 568 168c-16 62-113 122-228 161S117 385 78 337Z"/>
+<ellipse cx="319" cy="456" rx="129" ry="10" fill="#d6cbea"/>
+<use href="#star" x="178" y="111"/><use href="#star" transform="translate(510 205) scale(.65)"/>
+<g id="herb"><use href="#leaf" transform="translate(138 218) rotate(-20)"/><use href="#leaf" transform="translate(138 218) rotate(66) scale(.82)"/></g>
+<g id="pepper" stroke-width="2.5">
+ <path fill="#d45b40" stroke="#8e4538" d="M504 299q29-1 45-34c10-22 36-5 20 13-19 22-43 29-65 21Z"/>
+ <path fill="#55805d" stroke="#395b43" d="M548 267q3-14 16-9l12-12 3 3-11 12q9 5 3 16-3-8-10-6l-3-7z"/>
+ <path stroke="#f9ac6b" d="M531 292q11-6 18-17"/>
+</g>
+<g id="genie" stroke="#392c4b" stroke-width="3.5">
+ <!-- A curling wisp flows out of the coat -->
+ <path fill="#a791d5" d="M274 353c-22 63-110 79-147 37-28-32 4-68 30-51-25-1-24 27-3 31 36 7 78-41 92-79l127 40c2 74-90 123-180 94 40-1 73-22 81-72Z"/>
+ <path stroke="none" fill="#7862a8" d="M363 350c-12 57-87 93-159 76 45-3 71-33 74-69Z"/>
+ <path stroke="#efe5fa" d="M147 389q47 25 94-27"/>
+ <path fill="#fffaf1" d="M202 312c0-59 41-95 104-95 68 0 111 33 115 88l-42 46-131 13Z"/>
+ <path fill="#d9cdec" d="M239 262c14 31 6 78-16 89-24 12-55-6-50-33 4-25 26-49 48-58Z"/>
+ <path fill="#fffaf1" d="M211 270q-26 20-25 47l43 1q14-23 4-49"/>
+ <path fill="#d9cdec" d="M394 254q53 2 67 57c12 48-61 65-75 15l-6-50Z"/>
+ <path fill="#fffaf1" d="M397 263q43 5 53 49l-49 10-16-38"/>
+ <path fill="#e9b96c" d="m257 237 52 38 59-40-22-13h-76Z"/>
+ <!-- Tilted porcelain helmet, ear cups and toque -->
+ <g transform="rotate(-6 304 177)">
+  <rect x="178" y="143" width="49" height="79" rx="24" fill="#9a83c2"/>
+  <rect x="393" y="143" width="45" height="79" rx="22" fill="#9a83c2"/>
+  <path fill="#e9b96c" d="M197 153c-19 0-24 49-1 56M421 154c20 3 21 50 0 55"/>
+  <path fill="#fffaf1" d="M197 175c0-67 43-93 110-93s113 24 113 91c0 59-40 83-112 83-73 0-111-25-111-81Z"/>
+  <path fill="#d6c9ea" stroke="none" d="M201 190q23 52 112 51 75 0 103-51-8 64-108 64-98 0-107-64"/>
+  <rect x="219" y="126" width="182" height="106" rx="51" fill="#30243d"/>
+  <path stroke="#695980" stroke-width="3" d="M232 171q9-34 47-34h60"/>
+  <g fill="#ffd991" stroke="none"><rect x="268" y="161" width="13" height="28" rx="6.5"/><rect x="352" y="161" width="13" height="28" rx="6.5"/></g>
+  <path stroke="#fff2d7" stroke-width="4.5" d="M304 196q12 13 25 0"/>
+  <path fill="#fffdf9" d="M232 113l-8-29c-56-19-26-84 26-62 23-33 88-25 94 8 52-11 67 51 19 63l-8 23Z" transform="translate(4 9)"/>
+  <path stroke="none" fill="#e5dcf0" d="M215 74q12 10 36 9l7 18 100 5 11-18q11-4 18-13-4 18-22 25l-6 21-122 1-8-31q-9-4-14-17"/>
+  <path d="M255 105q-4-19-13-26m92 22q4-14 11-19m-50 16-1-22" stroke-width="3"/>
+  <path fill="#b5a1df" d="M233 110q59-17 133 1l-4 20q-63-14-125 0Z"/>
+  <use href="#star" transform="translate(301 115) scale(.82)" fill="#e9b96c" stroke="#30243d" stroke-width="2.5"/>
+ </g>
+ <!-- Tandoori naan, rice, paneer and herbs -->
+ <ellipse cx="323" cy="317" rx="120" ry="31" fill="#a95d38"/>
+ <path fill="#f2bf72" d="M338 311q27-67 75-77c45-9 17 58 4 82Z"/>
+ <path stroke="#a95d38" stroke-width="6" d="m375 281 8-8m18-18 7-3m4 23 6-7m-24 23 3-5"/>
+ <path fill="#fff3d0" stroke="#b47942" stroke-width="2.5" d="M213 317q-6-17 16-20 4-16 22-13 5-13 24-10 12-12 26-3 21-5 30 13 14-2 19 10 19-5 28 21Z"/>
+ <use href="#grain" x="244" y="299"/><use href="#grain" x="279" y="282"/><use href="#grain" x="291" y="302"/>
+ <use href="#cube" transform="translate(335 282) rotate(-9) scale(.86)"/>
+ <use href="#cube" transform="translate(366 299) rotate(13) scale(.8)"/>
+ <use href="#cube" transform="translate(310 307) scale(.75)"/>
+ <use href="#leaf" transform="translate(328 294) scale(.55)"/><use href="#leaf" transform="translate(328 294) rotate(65) scale(.56)"/>
+ <path fill="#e9b96c" d="M203 317q120 32 240 0-12 92-120 92t-120-92Z"/>
+ <path fill="#cc834b" stroke="none" d="M219 359q112 61 211-6-26 55-108 54-78 0-103-48"/>
+ <path stroke="#fff1cb" stroke-width="5" d="M214 335q110 27 218 0"/>
+ <path stroke="#885034" stroke-width="2.5" d="M272 363q12 21 25 2 12 21 26 1 12 20 26-1 14 19 25-2"/>
+ <g fill="#fffaf1">
+  <path d="M196 322q5-21 23-15l34 19q11 9-1 17 12 9 1 17 6 15-11 16-35-2-44-23Z"/>
+  <path d="M443 312q-8-11-21-4l-31 20q-9 9 3 16-10 10 1 16-5 15 13 14 33-7 41-28Z"/>
+ </g>
+ <path stroke-width="2.8" d="m252 343-23-11m24 28-29-13m170-3 22-12m-21 28 27-14"/>
+</g>
+</svg>

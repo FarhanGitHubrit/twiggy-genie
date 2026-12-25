@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
   <title>Twiggy Genie · Food assistant</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/access.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -16,21 +17,41 @@
 </header>
 <main>
 <section id="access" hidden>
-  <div class="intro">
-    <span class="eyebrow">Your food assistant</span>
-    <h1>What are you<br>in the mood <em>for?</em></h1>
-    <p>Find dishes that fit your diet, budget and delivery time. Review every order before you confirm.</p>
-    <p class="small">Practice with simulated orders. No payments or real deliveries.</p>
+  <div class="signature">
+    <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+      <path fill="#30243D" d="M11 32V24A9 9 0 0 1 12 6a12 12 0 0 1 20 2 9 9 0 0 1 1 17v7zM11 35h22v3q0 3-3 3H14q-3 0-3-3z"/>
+      <path fill="#E9B96C" d="M22 9q1 9 9 10-8 1-9 10-1-9-9-10 8-1 9-10"/>
+    </svg>Twiggy Genie
   </div>
-  <form id="auth" class="panel">
+  <div class="story">
+    <h1>Good food starts<br>with a <em>conversation.</em></h1>
+    <p>Tell Genie your cravings, budget and preferences.</p>
+    <div class="portrait">
+      <img src="/chef.svg" width="620" height="480" alt="Genie, a floating robot chef holding a bowl of rice, paneer and naan">
+      <span>Something spicy, please.</span>
+    </div>
+  </div>
+  <form id="auth" aria-labelledby="authTitle">
+    <h2 id="authTitle">Welcome back</h2>
+    <p id="authHint">Sign in to your Twiggy Genie account.</p>
     <p id="inviteNotice" hidden>Sign in or create an account to join a group order.</p>
-    <div class="tabs"><button type="button" id="login" aria-pressed="true">Sign in</button>
-      <button type="button" id="signup" aria-pressed="false">Create account</button></div>
-    <label>Email<input type="email" name="email" autocomplete="email" required></label>
-    <label>Password<input type="password" name="password" autocomplete="current-password" minlength="8" maxlength="128" required></label>
+    <label for="authEmail">Email</label>
+    <div class="credential">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>
+      <input id="authEmail" type="email" name="email" placeholder="you@example.com" autocomplete="email" required>
+    </div>
+    <label for="authPassword">Password</label>
+    <div class="credential">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg>
+      <input id="authPassword" type="password" name="password" placeholder="Enter your password" autocomplete="current-password" minlength="8" maxlength="128" required>
+      <button type="button" id="reveal" aria-label="Show password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="M3 3 21 21"/></svg></button>
+    </div>
     <div id="signupFields" hidden></div>
     <p class="error" role="alert"></p>
-    <button class="primary" id="authSubmit">Sign in</button>
+    <button class="primary" id="authSubmit"><span id="submitText">Sign in</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+    <p class="switch" id="newHere">New to Twiggy Genie? <button type="button" id="signup">Create an account</button></p>
+    <p class="switch" id="returning" hidden>Already have an account? <button type="button" id="login">Sign in</button></p>
+    <p class="demo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>Simulated orders only. No real payments.</p>
   </form>
 </section>
 <section id="workspace" hidden>

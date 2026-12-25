@@ -87,16 +87,26 @@ function fields(form){
   data.budget=Number(data.budget);
   return data;
 }
+function revealPassword(show){
+  $('authPassword').type=show?'text':'password';
+  $('reveal').setAttribute('aria-label',show?'Hide password':'Show password');
+}
+$('reveal').onclick=()=>revealPassword($('authPassword').type==='password');
 function mode(create){
   signup=create;
   $('signupFields').hidden=!create;
   $('signupFields').replaceChildren();
   if(create)$('signupFields').append($('fields').content.cloneNode(true));
-  $('login').setAttribute('aria-pressed',String(!create));
-  $('signup').setAttribute('aria-pressed',String(create));
+  $('newHere').hidden=create;
+  $('returning').hidden=!create;
+  $('authTitle').textContent=create?'Create an account':'Welcome back';
+  $('authHint').textContent=create?'Set your preferences for meal suggestions.':'Sign in to your Twiggy Genie account.';
+  revealPassword(false);
+  $('authPassword').placeholder=create?'At least 8 characters':'Enter your password';
   $('auth').elements.password.autocomplete=create?'new-password':'current-password';
-  $('authSubmit').textContent=create?'Create account':'Sign in';
+  $('submitText').textContent=create?'Create account':'Sign in';
   error($('auth'),'');
+  $('authEmail').focus();
 }
 $('signup').onclick=()=>mode(true);
 $('login').onclick=()=>mode(false);
@@ -157,7 +167,13 @@ $('auth').onsubmit=async e=>{
     await api(signup?'session/signup':'session/login',data);
     form.reset();
     await restore();
-  }catch(err){error(form,err.message);}
+  }catch(err){
+    const reason=err.status===401?'Check your email and password and try again.':
+      err.status===409?'This email is already registered. Try signing in.':
+      err.status===400&&signup?'Check your email, password and budget. For allergens, use comma-separated names such as peanut, dairy or gluten.':
+      err.status===400?'Enter a valid email and a password of at least 8 characters.':err.message;
+    error(form,reason);
+  }
   finally{$('authSubmit').disabled=false;}
 };
 function row(parent,left,right){

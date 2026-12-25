@@ -1,0 +1,126 @@
+/* Browser authentication only. The workspace keeps its own navigation and layout. */
+body:has(#account[hidden]) > header{display:none}
+#access{
+  --plum:#30243d;--muted:#645b6d;--purple:#634987;
+  position:relative;isolation:isolate;color:var(--plum);background:#faf8f4;
+  width:100%;max-width:none;min-height:100dvh;margin:0;padding:0;
+  grid-template-columns:54fr 46fr;grid-template-rows:auto 1fr;
+  grid-template-areas:"logo form" "story form";gap:0;
+  font-family:"Segoe UI",Arial,sans-serif
+}
+#access::before{
+  content:"";position:absolute;inset:0 46% 0 0;z-index:-1;
+  background:#f0ecf8;border-radius:0 8% 26% 0 / 0 45% 55% 0
+}
+.signature{
+  grid-area:logo;display:flex;align-items:center;gap:9px;
+  padding:clamp(24px,4vh,52px) 0 0 4vw;
+  font-size:clamp(21px,1.55vw,29px);font-weight:700;letter-spacing:-.055em
+}
+.signature svg{width:1.75em;height:auto}
+.story{
+  grid-area:story;text-align:center;align-self:center;
+  padding:clamp(24px,4vh,60px) 3vw clamp(24px,5vh,72px) 1.5vw
+}
+.story h1{
+  font:normal clamp(42px,min(4.65vw,8.2vh),92px)/1.04 Georgia,"Times New Roman",serif;
+  letter-spacing:-.05em;text-wrap:balance
+}
+.story em{color:var(--purple)}
+.story p{font-size:clamp(16px,1.22vw,22px);color:#554b63;margin:1.1em 0 0}
+.portrait{position:relative;container-type:inline-size;width:min(100%,70vh,810px);margin:clamp(20px,4vh,55px) auto 0}
+.portrait img{display:block;width:100%;height:auto}
+.portrait span{
+  position:absolute;top:6%;right:0;padding:.78em 1.15em;
+  font-size:clamp(13px,1vw,18px);font-weight:500;letter-spacing:-.01em;
+  background:white;border-radius:22px 22px 22px 3px;box-shadow:0 6px 20px #392c4b0d;
+  transform:rotate(3deg)
+}
+#auth{
+  grid-area:form;justify-self:center;margin:36px 0;width:min(82%,clamp(450px,34vw,560px));
+  border:1px solid #e9e3e0;border-radius:30px;padding:clamp(34px,3.4vw,60px);
+  background:#fff;box-shadow:0 22px 65px #4934500c,0 5px 14px #49345006;
+  color:var(--plum);font-size:16px
+}
+#auth h2{font:normal clamp(36px,2.9vw,49px)/1.12 Georgia,serif;letter-spacing:-.045em}
+#authHint{color:var(--muted);margin:10px 0 32px;font-size:15px}
+#inviteNotice{padding:10px 14px;background:#f0ecf8;border-radius:10px;font-size:14px}
+#auth label{font-size:14px;letter-spacing:.005em;margin:20px 0 6px;font-weight:600}
+#auth input,#auth select{
+  border:1px solid #94899f;background:#fff;color:var(--plum);
+  border-radius:11px;height:52px;transition:border-color .18s
+}
+#auth input::placeholder{color:#756d7c;opacity:1}
+#auth :focus-visible{outline:3px solid #8064a5;outline-offset:2px}
+#auth svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.credential{position:relative;display:flex;align-items:center;color:#70657d}
+.credential>svg{position:absolute;left:16px;pointer-events:none}
+#auth .credential input{padding-left:48px}
+#auth #authPassword{padding-right:48px}
+#reveal{position:absolute;right:5px;display:grid;place-items:center;background:none;border:none;width:42px;height:42px;padding:0}
+#reveal:hover{background:#f0ecf8}
+#authPassword[type=password]+button #slash{display:none}
+#auth .error{font-size:14px;color:#98284a}
+#auth .error:empty{margin:0}
+#authSubmit{
+  margin:26px 0 0;height:54px;display:flex;align-items:center;justify-content:center;gap:12px;
+  background:var(--plum);border:0;border-radius:11px;transition:background .2s
+}
+#authSubmit:hover:enabled{background:#523b68}
+.switch{text-align:center;color:var(--muted);margin:22px 0 0;font-size:14px}
+.switch button{background:none;border:0;color:var(--purple);padding:4px 1px;text-decoration:underline;text-underline-offset:4px}
+.switch button:hover{color:var(--plum)}
+.demo{
+  display:flex;align-items:center;justify-content:center;gap:7px;color:var(--muted);
+  border-top:1px solid #ede9ef;margin-top:27px;padding-top:22px;font-size:13px
+}
+#auth .demo svg{width:16px;height:16px}
+#auth:has(#signupFields:not([hidden])){padding-block:28px;margin-block:20px}
+#auth:has(#signupFields:not([hidden])) :is(input,select){height:44px}
+#auth:has(#signupFields:not([hidden])) label{margin:11px 0 4px}
+#auth:has(#signupFields:not([hidden])) :is(.demo,.switch,#authSubmit){margin-top:14px}
+#auth:has(#signupFields:not([hidden])) #authHint{margin-bottom:14px}
+#signupFields .row{align-items:end}
+@media(max-width:940px){
+  #access{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;grid-template-areas:"logo" "form" "story";align-content:center;padding:24px 16px 40px}
+  #access::before{inset:48% 0 0;border-radius:55% 55% 0 0 / 12% 12% 0 0}
+  .signature{justify-self:center;padding:0}
+  #auth{width:min(100%,470px);margin:24px 0 0}
+  .story{padding:44px 0 0}
+  .story h1{font-size:clamp(32px,7.3vw,52px)}
+  .story p{max-width:34ch;margin:14px auto 0}
+  .portrait{width:min(100%,490px);margin-top:28px}
+}
+@media(max-width:520px){
+  #access{padding:20px 12px 24px}
+  #auth{padding:26px clamp(18px,6vw,30px);margin-top:18px;border-radius:22px}
+  #auth h2{font-size:clamp(30px,8vw,36px)}
+  #authHint{font-size:14px;margin:8px 0 22px}
+  #auth label{margin-top:15px}
+  #auth input{height:48px}
+  #auth .demo{font-size:12px;margin-top:18px;padding-top:16px}
+  #auth .switch{margin-top:14px}
+  #signupFields .row{flex-wrap:wrap}
+  #signupFields .row label{flex-basis:130px}
+}
+@container (max-width:510px){
+  .portrait span{font-size:12px;top:12%;right:-2%;padding:7px 10px}
+}
+@container (max-width:430px){
+  .portrait span{top:auto;bottom:104%;right:1%;padding:6px 10px}
+}
+@media(max-width:520px){
+  .portrait{margin-top:62px}
+}
+@media(min-width:941px) and (max-height:614px){
+  .portrait{margin-top:62px}
+}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes arrive{from{opacity:0;translate:0 6px}to{opacity:1;translate:0 0}}
+  .story h1,#auth h2,#signupFields:not([hidden]),#auth:has(#signupFields[hidden]) #authHint{animation:arrive .32s ease-out both}
+  .story p{animation:arrive .4s .07s ease-out both}
+  .portrait{animation:arrive .48s .14s ease-out both}
+}
+@media(prefers-reduced-motion:reduce){
+  #auth :is(input,select,button){transition:none}
+}
