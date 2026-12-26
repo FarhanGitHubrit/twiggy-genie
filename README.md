@@ -1,4 +1,17 @@
-﻿# Twiggy Genie
+# Twiggy Genie
+
+## Live demo
+
+- Website: https://twiggy-genie-production-c9a22b09.up.railway.app
+- MCP endpoint: https://twiggy-genie-production-c9a22b09.up.railway.app/mcp
+- Health: https://twiggy-genie-production-c9a22b09.up.railway.app/api/health
+
+Create a fresh synthetic account to try the demo. All orders are simulated. External evaluators can issue an isolated bearer token through POST /api/eval/token as documented below.
+
+Hosted verification (27 December 2026): HTTP 200 website and health, unauthenticated MCP rejected, fresh evaluator token issued, all eight authenticated tools discovered, catalog search succeeded, live Gemini returned eligible dishes, explicit order confirmation placed a simulated INR 184 order, and SSE tracking reached ACCEPTED. The release evaluation remains 38/40 (95%) with 115/115 automated tests passing and zero committed constraint violations.
+
+Hosting: Railway Free, Node.js 24, persistent SQLite volume, HTTPS. Idle services may need a short cold start and availability depends on free-tier limits. The historical local-review evidence below is preserved.
+
 
 Twiggy Genie is a Node.js 24 ordering assistant with authenticated REST profiles, SQLite, an eight-tool MCP server and a browser chat interface. All orders are simulations. See [ARCHITECTURE.md](ARCHITECTURE.md) for the mandatory contract.
 
