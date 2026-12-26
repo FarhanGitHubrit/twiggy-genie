@@ -1,0 +1,12 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!railway-start.mjs
+!src/**/*.ts
+!scripts/**/*.ts
+!tests/**/*.ts
+!public/*.html
+!public/*.js
+!public/*.css
+!public/*.svg
