@@ -21,8 +21,8 @@ function workspace(){
   }
   const source=readFileSync('public/app.js','utf8').replace('export const speechTestHooks','const speechTestHooks');
   let expire:()=>void;
-  const hooks=runInNewContext(source+'\n({additions,stepper,highlight,timeline,askForConsent,current:()=>reply})',{
-    window:{addEventListener(){}},crypto:{randomUUID},
+  const hooks=runInNewContext(source+'\n({celebrate,additions,stepper,highlight,timeline,askForConsent,current:()=>reply})',{
+    window:{addEventListener(){},matchMedia(){return {matches:true};}},crypto:{randomUUID},
     document:{createElement,getElementById:get,addEventListener(){}},
     setTimeout(callback:()=>void){expire=callback;},clearTimeout(){}
   });
@@ -122,4 +122,16 @@ test('suggestion presentation uses only known dish data and retains requested or
   assert.match(render('Rice (D0123)',true),/D0123/);
   dish.ambiguous=true;
   assert.match(render('Rice (D0123)'),/D0123/);
+});
+
+test('success card deduplicates a completed order and reduced motion creates no confetti',()=>{
+  const {get,hooks}=workspace();
+  let opens=0;
+  get('success').showModal=()=>opens++;
+  const receipt={order_id:7,total:184,eta_minutes:28};
+  hooks.celebrate(receipt);
+  hooks.celebrate({...receipt});
+  assert.equal(opens,1);
+  assert.equal(get('confetti').children.length,0);
+  assert.match(get('receipt').textContent,/#7.*184.00.*28 min/);
 });

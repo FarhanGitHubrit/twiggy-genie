@@ -11,7 +11,6 @@ const allergens=new Map([
   ['tree_nut','Tree nuts'],['shellfish','Shellfish'],['soy','Soy']
 ]);
 const names=values=>values.map(value=>allergens.get(value)??value).join(', ');
-const currency=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
 const cities=$('fields').content.querySelector('[name=city]');
 $('deliveryCity').append(...Array.from(cities.options,o=>o.cloneNode(true)));
 
@@ -43,8 +42,6 @@ export async function openProfile(api,onSave){
   const initials=email?.split('@')[0].split(/[^a-z0-9]+/i).filter(Boolean).slice(0,2).map(part=>part[0]).join('');
   $('avatar').textContent=initials?.toUpperCase()||'•';
   $('identity').textContent=email||'Signed-in account';
-  $('savedSummary').textContent=[saved.city,diets.find(d=>d[0]===saved.diet)?.[1]??saved.diet,
-    currency.format(saved.budget),saved.allergens.length?'Excludes '+names(saved.allergens):'No exclusions'].join(' · ');
   city.value=saved.city;
   address.value=saved.address??'';
   const extra=['flat','landmark'];

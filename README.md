@@ -259,7 +259,7 @@ npm.cmd test
 npm.cmd start
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The Express app serves public/ directly from the project root. No separate frontend server is needed. The browser uses a host-only HttpOnly session cookie. Normal and hard refresh restore your profile and personal cart while the server session is valid. Chat history and pending chat confirmations remain page-specific. The server enforces a fixed 24-hour expiry. Sign out on shared devices to revoke the current session and clear the cookie. Browser session cookies can disappear when the browser closes. Use Profile to update address, diet, city, allergens and default INR budget. Keep private information out of chat.
+Open [http://localhost:3000](http://localhost:3000). The Express app serves public/ directly from the project root. No separate frontend server is needed. The browser uses a host-only HttpOnly session cookie. Normal and hard refresh restore your profile and personal cart while the server session is valid. Recent chats are stored in SQLite. Pending chat confirmations remain page-specific. The server enforces a fixed 24-hour expiry. Sign out on shared devices to revoke the current session and clear the cookie. Browser session cookies can disappear when the browser closes. Use Profile to update address, diet, city, allergens and default INR budget. Keep private information out of chat.
 
 ### Local demo
 
@@ -446,16 +446,24 @@ Before the change, a synthetic Chrome session reproduced the ₹28 block, 209 el
 
 The follow-up build passed on Node 24.22.0. All 85 tests passed with zero skips, including three new regressions for filtering, saved budgets and conversation-scoped suggestion limits.
 
-## Phase 8E personal orders
+## Phase 8F personal orders and conversations
 
 These are the current browser workflows. The earlier phase sections record behavior and verification at the time.
 
-1. Sign in, then use **Choose budget** or state a maximum in chat. Enter a positive INR amount with at most two decimal places, or select **Use saved default** and Save. An order can have a different limit from Profile. A tighter chat request persists across reloads. For example, “under ₹600” permits ₹599.99. Use **Change budget** to explicitly replace an existing order limit. Profile edits change the saved default separately.
-2. Open **View cart** on desktop or **Cart** on mobile. Browse eligible dishes, edit quantities or remove items. The menu also opens chat, history, saved carts, group orders and Profile. Voice controls remain in the composer. **New chat** discards pending chat consent. An empty cart loses its order limit. A nonempty cart retains its contents and restrictions.
+1. Sign in, then use **Choose budget** or state a maximum in chat. Each new personal order starts with **No order budget selected**. Enter a positive INR amount with at most two decimal places. The profile default applies to hosting a group and to evaluator fallback. A tighter chat request persists across reloads. For example, “under ₹600” permits ₹599.99. Use **Change budget** to explicitly replace an existing order limit. Profile edits change the saved default separately.
+2. Open **View cart** on desktop or **Cart** on mobile. Browse eligible dishes, edit quantities or remove items. The menu opens chat, history, saved carts and group orders. Open Profile at the top right. Voice controls remain in the composer. **New chat** discards pending chat consent. An empty cart loses its order limit. A nonempty cart retains its contents and restrictions.
 3. **Save for later** moves a named cart into Saved carts and clears the current order. **Clear order** discards the active cart and limits. To restore or reorder, choose a current budget and select **Restore** or **Reorder**. If prompted for a budget, select the action again after saving. Replacing a nonempty cart requires confirmation. Check the current prices, eligibility and ETA. A failed restore leaves the previous cart intact. Restored copies remain in Saved carts until deleted.
 4. **Review order** opens the consent drawer. Verify quantities, restaurants, line prices, total, budget, remaining amount, delivery details and ETA. **Edit delivery** opens Profile for optional house or flat, street and landmark details. Saving a street address does not geocode it. Check the ETA source and review again after edits. Confirm explicitly within five minutes. Above ₹2,000, review the amount and confirm a second time. The simulation charges no payment.
 5. Placement clears the personal cart and active budget. **Order history** shows the account’s recorded orders and current status. **Track order** selects the live timeline. Refresh resumes the newest active order. Group members use Group orders for shared receipts.
 
+Search for a snack, breakfast, dessert, lunch or dinner. Try “nashta dikhao” or “kuch meetha dikhao”. The catalog has no explicit meal labels, so these suggestions use dish-name rules and can miss unfamiliar names. An alternative is labeled separately when a category has no eligible result. A search on a populated cart leaves the cart intact.
+
+**Recent chats** lists saved conversations by time, 30 at a time. Open a conversation for a read-only transcript or delete it. New chat starts a separate transcript on the first accepted message. Refresh and signing back in retain saved chats. Tool activity and approval controls appear only in live chat. Keep credentials and contact details out of messages.
+
+A completed personal or host group order opens a receipt with **Track order** and **Continue chatting**. The card honors reduced motion. Refresh and tracking updates leave it closed.
+
+The Phase 8F TypeScript build and 110 tests passed on Node 24.22.0 with zero skips. The targeted live search found three restaurants. Chrome checks covered 320, 390 and 1440 pixel widths. See AI_USAGE.md for scope and limitations.
+
 The evaluator still uses its profile ceiling. The eight MCP tools and existing bearer workflows remain available. See [Architecture](ARCHITECTURE.md#phase-8e-personal-order-state) for migration and API details.
 
-Verification on Node 24.22.0 passed the build and all 103 tests, including the 95 baseline tests. The eight additions in tests/lifecycle.test.ts cover schema upgrade, owner isolation, budget selection and reset, saved-cart validation, privacy and consent, evaluator limits, groups and multi-turn chat. See AI_USAGE.md for the Chrome checks and exclusions.
+Phase 8E verification on Node 24.22.0 passed the build and all 103 tests, including the 95 baseline tests. The eight additions in tests/lifecycle.test.ts cover schema upgrade, owner isolation, budget selection and reset, saved-cart validation, privacy and consent, evaluator limits, groups and multi-turn chat. See AI_USAGE.md for the Chrome checks and exclusions.

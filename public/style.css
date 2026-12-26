@@ -312,7 +312,7 @@ body>.addToast,#approval>.addToast,#catalog>.addToast{position:fixed;z-index:5;l
 #entries article,#saveDraft{border-top:1px solid var(--line);padding-top:14px}
 #entries .cartActions,#saveDraft .cartActions,#reviewDetails .cartActions{margin:12px 0}
 #entries .cartActions button:first-child{background:var(--wash);color:var(--accent)}
-#libraryNote,#useDefault{margin-top:15px}
+#libraryNote{margin-top:15px}
 #cartPanel>.addToast{position:sticky;top:0;z-index:2}
 @media(max-width:1100px){
   #workspace,#workspace.collapsed{grid-template-columns:58px minmax(0,1fr) 300px}
@@ -325,4 +325,30 @@ body>.addToast,#approval>.addToast,#catalog>.addToast{position:fixed;z-index:5;l
   #context{padding-left:50px}
   #cartPanel,#library,#approval{border-radius:0;padding:16px}
   #cartPanel{padding-bottom:0}
+}
+
+#navigation h3{margin:18px 12px 4px;font-size:14px;color:var(--soft)}
+#recentChats{min-width:0}
+#recentChats button{display:block;width:100%;overflow-wrap:anywhere;line-height:1.4}
+#recentChats small{display:block;font-size:12px;color:var(--soft);margin-top:5px}
+#archive{width:min(94vw,660px);overflow-wrap:anywhere}
+#closeArchive{float:right}
+#deleteChat{color:#92203e}
+#success{text-align:center;background:#fffdf8;overflow:auto;padding:36px 20px;box-shadow:0 24px 72px #30243d33}
+#success svg{width:80px;fill:#f0ecf8;stroke:var(--accent);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+#success path{fill:none}
+#success p{margin:12px 0 20px}
+#success button{margin:4px}
+#confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+@media(prefers-reduced-motion:no-preference){
+  #success[open] path{stroke-dasharray:64;animation:tick .5s ease-out}
+  #confetti i{position:absolute;top:25%;left:50%;background:#e9ae48;width:6px;height:10px;border-radius:2px;animation:fall 1.45s ease-out both}
+  #confetti i:nth-child(3n){background:#a795cd}
+  #confetti i:nth-child(3n+1){background:#754799}
+  @keyframes tick{from{stroke-dashoffset:64}}
+  @keyframes fall{
+    0%{opacity:0;transform:translate(0,0)}
+    25%{opacity:1;transform:translate(var(--travel),-60px) rotate(165deg)}
+    100%{opacity:0;transform:translate(var(--travel),230px) rotate(530deg)}
+  }
 }

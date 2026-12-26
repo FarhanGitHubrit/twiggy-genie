@@ -658,22 +658,29 @@ test('nested Gemini filters reach strict MCP as flat filters, with price distinc
   const dishes=options.flatMap((r:Event)=>r.dishes);
   assert.ok(dishes.length>0);
   assert.ok(dishes.every((d:Event)=>d.price<200 && d.veg_type==='veg' && !d.allergens.includes('peanut')));
-  queue.push([fn('search_restaurants',{...args,q:'snack'})]);
+  queue.push([fn('search_restaurants',{...args,q:'snack'})],[{text:'Snack options.'}]);
   const alternate=await customer.chat(snackRequest);
-  assert.match(answer(alternate),/No match.*literally.*instead/);
-  assert.deepEqual(events(alternate,'tool_result').map(e=>e.summary),['0 cart lines','0 restaurants','9 restaurants']);
+  assert.equal(answer(alternate),'Snack options.');
+  assert.deepEqual(events(alternate,'tool_result').map(e=>e.summary),['0 cart lines','3 restaurants']);
+  assert.ok(dishes.some((d:Event)=>d.name.startsWith('Pani Puri')));
+  queue.push([fn('search_restaurants',{...args,q:'snack'})]);
+  const literal=await customer.chat('Find a dish named "snack"');
+  assert.match(answer(literal),/No match.*literally.*instead/);
+  assert.deepEqual(events(literal,'tool_result').map(e=>e.summary),['0 cart lines','0 restaurants','9 restaurants']);
   assert.equal(last(alternate,'cart').cart.items.length,0);
   assert.equal(count(),0);
 });
 
 test('catalog filter validation stays strict and never reports a quantity error',async t=>{
-  const {a,queue,calls}=await fixture(t);
+  const {a,queue,calls,db}=await fixture(t);
+  db.exec("UPDATE dishes SET name='Bhel Puri' WHERE id='other'");
   for(const args of [{constraints:{unsafe:true}},{constraints:{allergens:['unknown']}},{extra:'unsupported'}]){
     queue.push([fn('search_restaurants',args)]);
     const error=last(await a.chat(snackRequest),'error');
     assert.equal(error.code,'VALIDATION');
     assert.match(error.message,/search filters/);
   }
+
   queue.push([fn('search_restaurants',{diet:'nonveg',allergens:['dairy'],constraints:{max_price:110,allergens:['egg']}})],
     [{text:'Options.'}]);
   await a.chat(snackRequest);
@@ -684,6 +691,7 @@ test('catalog filter validation stays strict and never reports a quantity error'
 
 test('search-only turns reject unsolicited edits and previews even for known eligible IDs',async t=>{
   const {a,queue,count,db}=await fixture(t);
+  db.exec("UPDATE dishes SET name='Bhel Puri' WHERE id='safe'");
   queue.push([search],[add('safe',200)]);
   const result=await a.chat(snackRequest);
   assert.deepEqual(events(result,'tool_start').map(e=>e.name),['view_cart','search_restaurants']);
@@ -695,4 +703,23 @@ test('search-only turns reject unsolicited edits and previews even for known eli
   }
   assert.equal(db.prepare('SELECT COUNT(*) n FROM cart_items').get()!.n,0);
   assert.equal(count(),0);
+});
+
+test('Hinglish categories use eligible catalog names, keep specific keywords and label fallback',async t=>{
+  const {a,db,calls,queue,count}=await fixture(t);
+  db.exec("UPDATE dishes SET name='Masala Dosa' WHERE id='safe'; UPDATE dishes SET name='Fruit Custard' WHERE id='other'");
+  for(const [message,args,expected] of [
+    ['Nashta dikhao, dosa under ₹250',{q:'breakfast dosa'},'Masala Dosa'],
+    ['Kuch meetha dikhao',{cuisine:'desserts'},'Fruit Custard']
+  ] as const){
+    queue.push([fn('search_restaurants',args)],[{text:'Options.'}]);
+    await a.chat(message);
+    const {options}=JSON.parse(calls.at(-1)!).at(-1).parts[0].functionResponse.response.output;
+    assert.deepEqual(options.flatMap((r:Event)=>r.dishes.map((d:Event)=>d.name)),[expected]);
+  }
+  queue.push([fn('search_restaurants',{q:'snacks'})]);
+  const result=await a.chat('Show snacks under ₹150, within 20 minutes, no peanuts');
+  assert.match(answer(result),/No match.*Compliant alternative.*Fruit Custard.*110.00.*18 minutes/);
+  assert.equal(count(),0);
+  assert.equal(last(result,'cart').cart.items.length,0);
 });

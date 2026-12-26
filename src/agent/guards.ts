@@ -63,7 +63,7 @@ export function dietConflict(message:string,diet:string){
 export function privateInput(text:string,address?:string|null) {
   const flat=(s:string)=>s.toLowerCase().replace(/\s+/g,'');
   return (!!address && flat(text).includes(flat(address))) ||
-    /bearer\s|[a-z0-9_-]{32,}|[\w.+-]+@[\w.-]+|\b\d{9,}\b|\b(?:address|deliver to|house no|flat|landmark|apartment|street|road|lane|postcode|pin code)\b/i.test(text);
+    /\b(?:password|passcode|api[ _-]?key|otp|session token)\b|bearer\s|[a-z0-9_-]{32,}|[\w.+-]+@[\w.-]+|\b\d{9,}\b|\b(?:address|deliver to|house no|flat|landmark|apartment|street|road|lane|postcode|pin code)\b/i.test(text);
 }
 export function label(value:string) {
   if (!/^[\p{L}\p{N} ()&.,'’+-]{1,85}$/u.test(value) ||
@@ -83,6 +83,9 @@ export function safeCart(cart:Cart) {
 export function stated(text:string):Rules {
   const rules:Rules={};
   const q=normalize(text);
+  if(/^\d+(?:\.\d{1,2})?$/.test(q))rules.max_total=Number(q);
+  if(/(?:₹|\bbudget(?: is| of)?)\s*(?:-\s*\d|\d+\.\d{3})/.test(q))
+    return {max_total:0};
   for (const m of q.matchAll(/(₹\s*)?(\d+(?:\.\d{1,2})?)\s*(₹)?\s*(se kam|(?:ke )?andar|tak|mein|me\b|ka budget|budget)?/g)) {
     if (!m[1] && !m[3] && !m[4]) continue;
     const cap=(Math.round(Number(m[2])*100)-(m[4]==='se kam'?1:0))/100;

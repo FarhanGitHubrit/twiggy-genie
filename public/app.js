@@ -118,7 +118,7 @@ $('logout').onclick=async()=>{
   catch{$('logout').disabled=false;bubble('Sign-out failed. Please retry.');}
 };
 function showProfile(data){
-  $('location').textContent=data.city+' · '+({veg:'Vegetarian',jain:'Jain',nonveg:'Non-vegetarian',eggetarian:'Eggetarian'})[data.diet]+' · Default '+money(data.budget);
+  $('location').textContent=data.city;
 }
 let lastShortcut,suggestedButton;
 function retireSuggestion(){
@@ -133,13 +133,13 @@ async function refreshProfile(saved){
   try{
     showCart(await api('cart'));
     const over=cart.total>cart.budget;
-    const note='Saved default '+money(saved.budget)+'. '+(over?
+    const note='Profile saved. '+(over?
       'Cart is '+money(cart.total-cart.budget)+' over budget. Remove items or change the budget.':
       cart.errors.length?'Remove blocked dishes before checkout.':
       cart.items.length?'Review your cart again before confirming.':'');
     $('cartMessage').className='';
     $('cartMessage').textContent=note;
-    if($('catalog').open)await browse(1,over?'Saved default '+money(saved.budget)+'.':note);
+    if($('catalog').open)await browse(1,note);
     if(lastShortcut&&!$('library').open)await send(lastShortcut,true);
     else bubble(note);
   }catch{
@@ -164,21 +164,18 @@ const budgetDialog=$('budgetDialog'),amount=$('newBudget');
 let saving=false;
 function budgetPending(value){
   saving=value;
-  for(const id of ['newBudget','useDefault','clearBudget','cancelBudget','saveBudget'])$(id).disabled=value;
+  for(const id of ['newBudget','clearBudget','cancelBudget','saveBudget'])$(id).disabled=value;
 }
 function changeBudget(){
   if(busy||budgetDialog.open)return;
   $('budgetError').textContent='';
   $('budgetTitle').textContent=cart.selected_budget?'Change order budget':'Choose budget';
-  $('savedDefault').textContent='Saved default '+money(cart.profile_budget)+
-    (cart.selected_budget?' · Current limit '+money(cart.budget):'');
-  amount.value=cart.selected_budget?String(cart.budget):'';
+  amount.value='';
   amount.removeAttribute('aria-invalid');
   budgetDialog.showModal();
   amount.focus();
   amount.select();
 }
-$('useDefault').onclick=()=>{amount.value=String(cart.profile_budget);amount.oninput();amount.focus();};
 $('miniBudget').onclick=$('changeBudget').onclick=$('browseBudget').onclick=changeBudget;
 budgetDialog.oncancel=e=>{if(saving)e.preventDefault();};
 $('cancelBudget').onclick=()=>budgetDialog.close();
@@ -222,6 +219,7 @@ async function restore(){
   const savedCart=await api('cart');
   showProfile(user);
   showCart(savedCart);
+  loadChats();
   syncMenu();
   $('navigation').addEventListener('click',e=>{
     if(menu.open&&e.target.closest('button'))dismissMenu();
@@ -377,11 +375,12 @@ async function mutate(id,name,quantity,mode){
     let refreshed=false;
     try{cart=await api('cart');refreshed=true;}catch{}
     message.className='error';
-    const reason=err.message!=='Budget exceeded'?err.message+' Check your cart or browse eligible dishes.':reducing?
-      'That quantity would still be over budget. Remove a dish or change the budget.':
-      'This addition would exceed your order budget. Remove a dish or change the budget.';
-    message.textContent=refreshed?reason+' '+money(Math.max(0,cart.budget-cart.total))+' remaining.':
-      'Could not verify your cart. Reload before retrying.';
+    let reason=err.message;
+    if(err.message==='Budget exceeded'){
+      reason=reducing?'That quantity would still be over budget.':'This addition would exceed your order budget.';
+      reason+=' Remove a dish or change the budget.';
+    }
+    message.textContent=refreshed?reason:'Could not verify your cart. Reload before retrying.';
     if(browsing)$('catalog').scrollTop=0;
     else if(mode==='add')editCart();
   }finally{
@@ -481,10 +480,9 @@ function showCart(data){
   $('browse').textContent=data.items.length?'+ Add more':'Browse dishes';
   const limit=$('cartLimit');
   limit.replaceChildren();
-  node(limit,'span','Saved default '+money(data.profile_budget));
   const chosen=data.selected_budget!=null;
   $('ideaPrice').textContent=chosen?'Within my budget':'Choose budget';
-  if(chosen)node(limit,'span','Order limit '+money(data.budget));
+  node(limit,'span',chosen?'Order limit '+money(data.budget):'No order budget selected');
   $('changeBudget').textContent=$('miniBudget').textContent=chosen?'Change budget':'Choose budget';
   const mini=$('miniLines');
   mini.replaceChildren();
@@ -656,8 +654,8 @@ async function resetChat(){
   latestReply='';
   $('workspace').inert=true;
   try{
-    await api('chat/reset',{conversation_id});
-    conversation_id=crypto.randomUUID();
+    ({conversation_id}=await api('chat/reset',{conversation_id}));
+    loadChats();
     const welcome=$('welcome');
     $('messages').replaceChildren(welcome);
     welcome.hidden=false;
@@ -743,6 +741,8 @@ async function send(message,refresh=false){
     }
     else if(e.type==='budget_required')needsBudget=true;
     else if(e.type==='order')follow(e);
+    else if(e.type==='placed')celebrate(e);
+    else if(e.type==='history_error')bubble('This turn could not be saved.');
     else if(e.type==='suggestion')suggestion=e;
     else if(e.type==='confirmation')confirmation=e;
     else if(e.type==='error'){failed=true;confirmation=undefined;clearApproval();bubble(e.message,'bubble error');}
@@ -797,6 +797,7 @@ async function send(message,refresh=false){
     if(reply && !$('secondCheck').hidden)$('yes').disabled=true;
     scroll();
     showCart(cart);
+    loadChats();
     if(changeAfterTurn)changeBudget();
     else if(reply)$('editReview').focus();
     else if(!refresh)$('message').focus();
@@ -814,7 +815,7 @@ $('usual').onclick=()=>send('Show my usual');
 $('groups').onclick=async()=>{
   try{
     const {openGroups}=await import('./groups.js');
-    openGroups({api,node,money,invitation});
+    openGroups({api,node,money,invitation,celebrate,follow});
     invitation=undefined;
   }catch{bubble('Could not open group orders. Check your connection and try again.','bubble error');}
 };
@@ -997,7 +998,6 @@ async function openLibrary(saved){
 }
 $('historyLink').onclick=()=>openLibrary(false);
 $('savedLink').onclick=()=>openLibrary(true);
-$('profileLink').onclick=()=>$('profileBtn').click();
 $('chatLink').onclick=()=>$('message').focus();
 
 const menu=$('mobileMenu');
@@ -1025,3 +1025,77 @@ function syncMenu(){
   $('menuToggle').setAttribute('aria-expanded',String(menu.open||(!mobile&&!$('workspace').classList.contains('collapsed'))));
 }
 
+let listing=0;
+async function loadChats(offset=0){
+  const revision=++listing;
+  const panel=$('recentChats');
+  try{
+    const rows=await api('chat/history?offset='+offset);
+    if(revision!==listing)return;
+    panel.replaceChildren();
+    if(offset)action(panel,'Newer chats',()=>loadChats(offset-30));
+    for(const entry of rows){
+      const button=action(panel,entry.title,()=>readChat(entry));
+      node(button,'small',new Date(entry.updated_at).toLocaleString());
+    }
+    if(rows.length===30)action(panel,'Older chats',()=>loadChats(offset+30));
+  }catch{if(revision===listing)panel.textContent='Chat history unavailable';}
+}
+$('closeArchive').onclick=()=>$('archive').close();
+async function readChat(entry){
+  const path='chat/history/'+entry.id;
+  const dialog=$('archive'),log=$('pastMessages');
+  try{
+    const messages=await api(path);
+    $('archiveTitle').textContent=entry.title;
+    log.replaceChildren();
+    for(const {role,body} of messages)node(log,'p',body,role==='user'?'bubble me':'bubble');
+    dialog.showModal();
+    dialog.scrollTop=0;
+    $('deleteChat').onclick=async()=>{
+      if(!window.confirm('Delete this conversation permanently?'))return;
+      try{
+        await api(path,undefined,'DELETE');
+        dialog.close();
+        if(entry.id===conversation_id){
+          clearApproval();
+          retireSuggestion();
+          conversation_id=crypto.randomUUID();
+          $('messages').replaceChildren($('welcome'));
+          $('welcome').hidden=false;
+          stopVoice();
+          latestReply='';
+          lastShortcut=undefined;
+        }
+        loadChats();
+      }catch(err){node(log,'p',err.message,'error');}
+    };
+  }catch(err){$('progress').textContent=err.message;}
+}
+
+const celebrated=new Set();
+function celebrate({order_id,total,eta_minutes}){
+  if(!order_id||celebrated.has(order_id))return;
+  celebrated.add(order_id);
+  const dialog=$('success'),burst=$('confetti');
+  $('receipt').textContent='Simulated order #'+order_id+' · '+money(total)+
+    (eta_minutes?' · '+eta_minutes+' min':'');
+  burst.replaceChildren();
+  if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    for(let i=0;i<24;i++){
+      const piece=node(burst,'i','');
+      piece.style.setProperty('--travel',((i%2?-1:1)*(42+Math.random()*150))+'px');
+      piece.style.animationDelay=(Math.random()*260)+'ms';
+    }
+  }
+  dialog.showModal();
+}
+$('trackNow').onclick=()=>{
+  $('success').close();
+  cartView(true);
+  $('status').scrollIntoView({block:'nearest'});
+};
+$('continueChat').onclick=()=>{
+  $('success').close();
+  $('message').focus();
+};

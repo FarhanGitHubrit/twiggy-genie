@@ -6,7 +6,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema, ErrorCode, McpError,
   ToolSchema, type Tool, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { transaction } from '../database/db.ts';
 import { catalog, CommerceError, context, type Context } from '../services/catalog.ts';
-import { edit, editSchema, summary } from '../services/cart.ts';
+import { AdditionOverBudget, edit, editSchema, summary } from '../services/cart.ts';
 import { consent, preview, place, track } from '../services/orders.ts';
 import * as schema from './schemas.ts';
 
@@ -18,6 +18,7 @@ function failure(code:Code,message:string):Failure {
 function commerceFailure(error:unknown):Failure {
   if (!(error instanceof CommerceError)) return failure('INTERNAL','Request failed. Check current state before retrying.');
   if (error.status===404) return failure('NOT_FOUND','Check the ID against your accessible items or orders.');
+  if(error instanceof AdditionOverBudget)return failure('BUDGET',error.message);
   switch (error.message) {
     case 'Diet restriction':
     case 'Allergen restriction': return failure('FORBIDDEN','Choose a dish compatible with your diet and allergens.');

@@ -272,3 +272,108 @@ test('v5 migration retains the previous profile, cart revision and strict limit 
   assert.equal(JSON.parse(String(cart.limits_json)).max_total,499.99);
   assert.deepEqual(db.prepare('SELECT * FROM saved_carts').all(),[]);
 });
+
+test('fresh draft budget replaces historical cap and failed increases leave the valid cart intact',async t=>{
+  const {db,sign}=await fixture(t);
+  db.exec("UPDATE dishes SET price_paise=9200 WHERE id='Pune'");
+  const u=await sign();
+  await u.chat('under ₹200');
+  await u.edit('cart/items',{dish_id:'Pune',quantity:2});
+  const before=await u.cart();
+  const failure=await u.edit('cart/items',{dish_id:'Pune',quantity:1},409);
+  assert.deepEqual(await u.cart(),before);
+  const chat=await u.chat('Make it three');
+  await u.edit('cart/save',{name:'Evening snacks'});
+  const drafts=await u.request('cart/saved');
+  const restore='cart/saved/'+drafts[0].id+'/restore';
+  await u.choose(150);
+  await u.add();
+  const current=await u.cart();
+  await u.edit(restore,{replace:true},409);
+  assert.deepEqual(await u.cart(),current);
+  await u.choose(250);
+  const {cart}=await u.edit(restore,{replace:true});
+  assert.deepEqual([cart.total,cart.budget,cart.budget-cart.total],[184,250,66]);
+  assert.deepEqual(await u.request('cart/saved'),drafts);
+  assert.deepEqual(await u.request('orders'),[]);
+  for(const result of [failure,chat])assert.match(JSON.stringify(result),/276\.00.*184\.00.*15\.99/);
+});
+
+test('chat archive isolates owners, survives another login and contains only display text',async t=>{
+  const {sign,client}=await fixture(t);
+  const [a,b]=await Promise.all([sign(),sign()]);
+  await Promise.all([a.chat('budget 500'),b.chat('budget 800')]);
+  await a.add();
+  await a.chat('Review cart');
+  await a.reset();
+  const fresh=client();
+  await fresh.request('session/login',a.credentials);
+  const [entry]=await fresh.request('chat/history');
+  assert.equal(entry.title,'budget 500');
+  const path='chat/history/'+entry.id;
+  await b.request(path,undefined,404);
+  await b.request(path,undefined,404,'DELETE');
+  const cart=await fresh.cart();
+  const messages=await fresh.request(path);
+  assert.equal(messages.length,4);
+  assert.deepEqual(Object.keys(messages[0]),['role','body']);
+  assert.doesNotMatch(JSON.stringify(messages),/confirmation_id|reply_to|bearer|tool_result/i);
+  assert.deepEqual(await fresh.cart(),cart);
+  assert.deepEqual(await fresh.request('orders'),[]);
+  await fresh.request(path,undefined,200,'DELETE');
+  assert.deepEqual(await a.request('chat/history'),[]);
+  assert.equal((await b.request('chat/history')).length,1);
+});
+
+test('browser search leaves populated cart alone and chat amounts require positive paise',async t=>{
+  const {sign}=await fixture(t);
+  const u=await sign();
+  for(const bad of ['budget 0','₹-250','₹250.999']){
+    await u.chat(bad);
+    assert.equal((await u.cart()).selected_budget,null);
+  }
+  for(const amount of [250,1000,2000,5000,315.75]){
+    await u.chat(String(amount));
+    assert.equal((await u.cart()).budget,amount);
+    await u.reset();
+  }
+  await u.choose(500);
+  await u.add();
+  const before=await u.cart();
+  await u.chat('Find a vegetarian dessert under ₹100, no dairy');
+  assert.deepEqual(await u.cart(),before);
+  assert.deepEqual(await u.request('orders'),[]);
+});
+
+test('only final consent emits the placement event and tracking cannot replay it',async t=>{
+  const {sign}=await fixture(t);
+  const u=await sign(true);
+  await u.choose(5000);
+  await u.add('Delhi');
+  const review=await u.chat('Review cart');
+  const consent=(rows:{type:string,turn:number}[])=>rows.find(e=>e.type==='confirmation')!.turn;
+  const first=await u.chat('Yes',consent(review));
+  const second=await u.chat('Yes',consent(first));
+  const again=await u.chat('Yes',consent(first));
+  const tracked=await u.chat('Track order #1');
+  const placed=(rows:{type:string}[])=>rows.filter(e=>e.type==='placed');
+  assert.deepEqual(placed([...review,...first,...again,...tracked]),[]);
+  assert.deepEqual(placed(second),[{type:'placed',order_id:1,total:2199,eta_minutes:20}]);
+  assert.equal((await u.cart()).selected_budget,null);
+  assert.equal((await u.cart()).items.length,0);
+});
+
+test('private prompts are excluded and recent conversations are bounded and inert',async t=>{
+  const {sign,db}=await fixture(t);
+  const u=await sign();
+  await u.chat('My password is sample');
+  await u.chat('Bearer '+randomUUID());
+  assert.deepEqual(await u.request('chat/history'),[]);
+  const id=Number(db.prepare('SELECT id FROM users').get()!.id);
+  for(let i=0;i<33;i++)db.prepare('INSERT INTO conversations VALUES(?,?,?,?)').run(id,randomUUID(),'Previous '+i,i);
+  const recent=await u.request('chat/history');
+  assert.equal(recent.length,30);
+  assert.equal((await u.request('chat/history?offset=30')).length,3);
+  assert.equal(recent[0].title,'Previous 32');
+  assert.deepEqual(await u.request('orders'),[]);
+});

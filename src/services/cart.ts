@@ -9,6 +9,8 @@ export const editSchema = z.strictObject({
   replace_id:id.optional(), constraints:limits.optional()
 }).refine(e=>!(e.replace_id && (e.quantity===0 || e.replace_id===e.dish_id)));
 
+export class AdditionOverBudget extends CommerceError {}
+
 export function selected(ctx:Context){
   const amount=ctx.db.prepare('SELECT active_paise FROM carts WHERE user_id=?').get(ctx.user)?.active_paise;
   return amount==null?null:Number(amount)/100;
@@ -82,6 +84,11 @@ export function edit(ctx: Context, input: z.output<typeof editSchema>) {
   advance(ctx,ctx.browser||selected(ctx)!==null?combine(before.constraints,input.constraints??{}):
     empty ? {} : {...before.constraints,...input.constraints});
   const after = summary(ctx);
+  if(ctx.browser && after.errors[0]==='Budget exceeded' && !before.errors.length && after.total>before.total){
+    throw new AdditionOverBudget('That addition would bring the total to ₹'+after.total.toFixed(2)+
+      ', above ₹'+after.budget.toFixed(2)+'. Cart unchanged at ₹'+before.total.toFixed(2)+
+      ' with ₹'+(before.budget-before.total).toFixed(2)+' remaining. Try a smaller quantity or change the budget.');
+  }
   // A profile change can block several existing lines. Permit removing them one at a time.
   if (after.errors.length && (quantity || input.constraints)) throw new CommerceError(after.errors[0]);
   return after;

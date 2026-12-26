@@ -72,7 +72,9 @@ export function restore(ctx:Context,id:number,fromOrder:boolean,replace:boolean,
   const before=summary(ctx);
   if(before.items.length&&!replace)throw new CommerceError('Confirm replacement of the current cart first');
   if(selected(ctx)===null)throw new CommerceError('Choose an order budget first');
-  const constraints='constraints' in source?combine(before.constraints,source.constraints):before.constraints;
+  // A draft carries eligibility restrictions, but its previous order ceiling is historical.
+  const {max_total,...eligibility}='constraints' in source?source.constraints:{};
+  const constraints=combine(before.constraints,eligibility);
   db.prepare('DELETE FROM cart_items WHERE user_id=?').run(user);
   const insert=db.prepare(`INSERT INTO cart_items(user_id,dish_id,quantity)
     SELECT ?,id,? FROM dishes WHERE id=?`);

@@ -1,4 +1,5 @@
-﻿import type { preferences } from '../services/preferences.ts';
+﻿import { meals } from '../services/meals.ts';
+import type { preferences } from '../services/preferences.ts';
 import type { Bridge, Cart } from './bridge.ts';
 import { label, type Rules } from './guards.ts';
 
@@ -9,12 +10,7 @@ export function meal(now:number) {
   if (hour>=16 && hour<19) return 'evening snack';
   return 'dinner';
 }
-const match={
-  breakfast:/\b(idli|dosa|poha|paratha|upma|toast|omelette|pancakes?)\b/i,
-  lunch:/\b(thali|rice|biryani|pulao|dal|bowl)\b/i,
-  'evening snack':/\b(chaat|samosa|sandwich|roll|fries|momos|pakora|vada)\b/i,
-  dinner:/\b(curry|tikka|paneer|pasta|korma|masala|noodles)\b/i
-};
+const match={...meals,'evening snack':meals.snack};
 
 export async function suggest(message:string,now:number,history:(()=>ReturnType<typeof preferences>)|undefined,
   call:Bridge['call'],cart:Cart,rules:Rules,city:string) {

@@ -137,7 +137,10 @@ export function createApp(db: DatabaseSync, clock:()=>number = Date.now, model:M
   });
 
   const conversations=new Map<string,Conversation>();
-  app.post(['/api/chat','/api/chat/reset'],chat(db,clock,model,conversations));
+  const handleChat=chat(db,clock,model,conversations);
+  app.post(['/api/chat','/api/chat/reset'],handleChat);
+  app.get(['/api/chat/history','/api/chat/history/:id'],handleChat);
+  app.delete('/api/chat/history/:id',handleChat);
   app.use('/api/groups',groups(db,clock));
   app.get('/api/orders/:id/events',liveOrders(db,clock));
   app.use('/api',commerce(db,clock,conversations));

@@ -4,7 +4,7 @@ const message=document.getElementById('groupMessage');
 const invites=new Map();
 const label=seat=>seat===1?'Host':'Member '+seat;
 
-export function openGroups({api,node,money,invitation}){
+export function openGroups({api,node,money,invitation,celebrate,follow}){
   const actions=parent=>node(parent,'div','','actions');
   let expiry;
   const reset=()=>{clearTimeout(expiry);body.replaceChildren();message.textContent='';};
@@ -141,7 +141,11 @@ export function openGroups({api,node,money,invitation}){
         const result=await post(id,'place',{confirmed:true,confirmation_id:approval.confirmation_id,
           acknowledgement_id:approval.acknowledgement_id});
         if(result.status==='RECONFIRM_REQUIRED')render(g,{...approval,...result});
-        else await refresh();
+        else{
+          panel.close();
+          follow(result);
+          celebrate({...g.cart,...result});
+        }
       },true);
       if(second){
         // A double click on the first consent must never accept the challenge.

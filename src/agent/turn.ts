@@ -1,3 +1,4 @@
+import { category, mealQuery } from '../services/meals.ts';
 import type { preferences } from '../services/preferences.ts';
 import { suggest } from './suggestions.ts';
 import type { Content, Part } from '@google/genai';
@@ -24,11 +25,11 @@ function searchFilters(args:Record<string,unknown>,rules:Rules,message:string,ci
   if(filters.city)Object.assign(filters,groundedCity(filters.city,message,city));
   const {max_total,...hard}=filters;
   const {max_total:ignored,...search}=flat;
-  return {max_total,query:{...catalogKeywords(search,hard,message),...hard}};
+  return {max_total,query:{...mealQuery(catalogKeywords(search,hard,message),message),...hard}};
 }
 
-function searchOnly(message:string){
-  return /\b(?:find|search|browse|show|suggest|recommend|list|look up|dikhao)\b/i.test(message) &&
+export function searchOnly(message:string){
+  return ((!!category(message) && !/^(?:please )?get\b/i.test(message)) || /\b(?:find|search|browse|show|suggest|recommend|list|look up|dikhao|batao|dhundo)\b/i.test(message)) &&
     !/\b(?:add|buy|order|place|remove|swap|replace)\b/i.test(message.replace(/\b(?:do not|don't|never|no)\s+(?:add|order|buy)\b/gi,''));
 }
 
@@ -119,11 +120,13 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
     if (placed.status==='RECONFIRM_REQUIRED')
       return prompt({...prior,turn:number,ack:placed.acknowledgement_id});
     status(placed);
+    if(browser)send({type:'placed',order_id:placed.order_id,total:placed.total,eta_minutes:placed.eta_minutes});
+    state.choices=undefined;
     state.rules={};
     state.history=[];
     cart=await call('view_cart');
     refresh();
-    return finish();
+    return;
   }
   if (decline.test(message)) {
     say('No order placed. Your cart is unchanged.');
@@ -209,7 +212,7 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
         if (!data.total && calls.length===1) {
           if ('orderable' in data && !data.orderable)
             return ask('That restaurant is closed. Should I check another open restaurant?');
-          if (args.q || args.name || args.cuisine || name==='get_menu') {
+          if ('q' in query || args.q || args.name || args.cuisine || name==='get_menu') {
             const {q,name:restaurantName,cuisine,restaurant_id,page,...other}=query as Record<string,unknown>;
             const alternatives=await call('search_restaurants',{...other,limit:100});
             const option=alternatives.restaurants.flatMap(r=>r.dishes).sort((a,b)=>a.price_paise-b.price_paise)[0];
@@ -219,7 +222,7 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
               state.suggestion=option.id;
               state.choices=[option.id];
               return ask('No match for that selection among available listings within your filters. '+
-                (q?'Search checks dish names, restaurant names and cuisines literally. ':'')+
+                (typeof q==='string' && category(q) && !q.startsWith('"')?'Compliant alternative outside your selection. ':q?'Search checks dish names, restaurant names and cuisines literally. ':'')+
                 'Would you like '+label(option.name)+
                 ' ('+option.id+') for '+money(option.price)+' in '+option.eta_minutes+' minutes instead?');
             }

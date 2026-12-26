@@ -146,4 +146,18 @@ CREATE TABLE saved_carts (
 ) STRICT;
 CREATE INDEX saved_owner ON saved_carts(user_id,saved_at);
 PRAGMA user_version=5;
+`, `
+CREATE TABLE conversations (
+ user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+ id TEXT NOT NULL, title TEXT NOT NULL, updated_at INTEGER NOT NULL,
+ PRIMARY KEY(user_id,id)
+) STRICT;
+CREATE INDEX recent_chats ON conversations(user_id,updated_at DESC);
+CREATE TABLE chat_messages (
+ id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, conversation_id TEXT NOT NULL,
+ role TEXT NOT NULL CHECK(role IN ('user','assistant')), body TEXT NOT NULL,
+ FOREIGN KEY(user_id,conversation_id) REFERENCES conversations(user_id,id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX chat_order ON chat_messages(user_id,conversation_id,id);
+PRAGMA user_version=6;
 `];

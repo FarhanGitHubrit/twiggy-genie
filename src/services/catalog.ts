@@ -1,4 +1,5 @@
-﻿import type { DatabaseSync } from 'node:sqlite';
+﻿import { matchesQuery } from './meals.ts';
+import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { evaluation, present, readProfile, toPaise } from './profiles.ts';
 
@@ -120,12 +121,13 @@ export function catalog(ctx: Context, f: z.output<typeof filters>, id?: string, 
     .all(id??null,id??null,f.city??(id?null:ctx.customer.city),f.city??ctx.customer.city,
       f.name??'',f.cuisine??'');
   if (id && !rows.length) throw new CommerceError('Restaurant not found',404);
+  const matches=matchesQuery(f.q??'');
   const groups = new Map<string,Entry['restaurant'] & {dishes:Entry['dish'][]}>();
   for (const row of rows) {
     const entry = describe(ctx,row as Row);
     const {restaurant:r,dish:d} = entry;
     if (id && !groups.has(r.id)) groups.set(r.id,{...r,dishes:[]});
-    if (f.q && ![r.name,r.cuisine,d.name].some(s=>s.toLowerCase().includes(f.q!.toLowerCase()))) continue;
+    if (!matches(d.name,r.name,r.cuisine)) continue;
     onMatch?.();
     if (violation(ctx,entry,f)) continue;
     if (!groups.has(r.id)) groups.set(r.id,{...r,dishes:[]});

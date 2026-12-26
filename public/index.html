@@ -71,7 +71,7 @@
       <button id="historyLink">Order history</button>
       <button id="savedLink">Saved carts</button>
       <button id="groups">Group orders</button>
-      <button id="profileLink">Profile</button>
+      <h3>Recent chats</h3><div id="recentChats"></div>
     </div>
   </aside>
   <dialog id="mobileMenu" aria-label="Navigation"><button id="closeMenu">Close menu</button></dialog>
@@ -81,7 +81,7 @@
       <button id="usual"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v6h6M4 12a8 8 0 1 1 2 6m6-11v5l3 2"/></svg>My usual</button>
       <button id="meal" aria-label="Suggest a meal now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19h20M4 16a8 8 0 0 1 16 0ZM12 8V5m-2 0h4"/></svg>Meal ideas</button>
     </div>
-    <span id="resetScope" hidden>Clears chat and pending approval. Keeps profile, cart, orders and tracking. Resets the order limit if your cart is empty.</span>
+    <span id="resetScope" hidden>Starts a new conversation and clears pending approval. Keeps profile, cart, orders and tracking. Resets the order limit if your cart is empty.</span>
     <div id="messages" role="log" aria-live="polite" aria-label="Conversation" tabindex="0">
       <div id="welcome">
         <img src="/chef.svg" alt="" width="620" height="480">
@@ -175,7 +175,6 @@
   <dialog id="budgetDialog" aria-labelledby="budgetTitle">
     <form id="budgetForm" novalidate>
       <h2 id="budgetTitle">Change budget</h2>
-      <p id="savedDefault"></p><button type="button" id="useDefault">Use saved default</button>
       <label>New maximum (₹)
         <input id="newBudget" inputmode="decimal" autocomplete="off" required aria-describedby="defaultHelp budgetError">
       </label>
@@ -208,7 +207,6 @@
       <section class="identity">
         <span id="avatar" aria-hidden="true"></span>
         <div><h3>Account</h3><strong id="identity"></strong></div>
-        <p id="savedSummary"></p>
       </section>
       <section>
         <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Delivery</h3>
@@ -238,7 +236,7 @@
         <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="15" rx="3"/><path d="M3 7V5q0-2 3-2h12v3m4 5h-6a2 2 0 0 0 0 5h6"/></svg>Spending</h3>
         <label for="budgetINR">Default order budget (INR)</label>
         <div class="amount"><span aria-hidden="true">₹</span><input id="budgetINR" name="budget" type="number" min="0.01" step="0.01" inputmode="decimal" required aria-describedby="budgetHelp settingsError"></div>
-        <p id="budgetHelp">Use this default when choosing an order budget. Group orders use the host’s default.</p>
+        <p id="budgetHelp">Select a fresh budget for each personal order. Group orders use the host’s default.</p>
       </section>
     </div>
     <div class="settingsFoot">
@@ -263,5 +261,20 @@
   <label>Allergens, separated by commas<input name="allergens" placeholder="Peanut, milk, gluten"></label>
   <label>Default budget (₹)<input name="budget" type="number" min="0.01" step="0.01" required></label>
 </template>
+<dialog id="archive" aria-labelledby="archiveTitle">
+  <button id="closeArchive" autofocus>Close</button>
+  <h2 id="archiveTitle">Saved conversation</h2>
+  <p class="small">Read only · Previous approvals are inactive.</p>
+  <div id="pastMessages"></div>
+  <button id="deleteChat">Delete conversation</button>
+</dialog>
+<dialog id="success" aria-labelledby="successTitle" aria-describedby="receipt">
+  <div id="confetti" aria-hidden="true"></div>
+  <svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="37"/><path d="M21 40l13 13 25-27"/></svg>
+  <h2 id="successTitle">Order placed!</h2>
+  <p id="receipt"></p>
+  <button id="trackNow" class="primary" autofocus>Track order</button>
+  <button id="continueChat">Continue chatting</button>
+</dialog>
 </body>
 </html>
