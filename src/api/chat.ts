@@ -40,6 +40,7 @@ export function chat(db:DatabaseSync,clock:()=>number,model:Model,sessions:Map<s
     res.set({'Content-Type':'application/x-ndjson; charset=utf-8','X-Accel-Buffering':'no','Cache-Control':'no-store, no-transform'});
     res.flushHeaders();
     const send=(event:Record<string,unknown>)=>{
+      if (event.type==='display_dishes' && req.get('X-Twiggy-Client')!=='browser')return;
       if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(event)+'\n');
     };
     let bridge:Bridge|undefined;

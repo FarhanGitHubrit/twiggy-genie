@@ -175,6 +175,8 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
             const alternatives=await call('search_restaurants',{...other,limit:1});
             const option=alternatives.restaurants[0]?.dishes[0];
             if (option) {
+              send({type:'display_dishes',dishes:[{dish_id:option.id,name:label(option.name),
+                price:option.price,eta_minutes:option.eta_minutes}]});
               state.suggestion=option.id;
               state.choices=[option.id];
               return ask('No match for that selection within your limits. Would you like '+label(option.name)+
@@ -192,6 +194,8 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
               spice_level:d.spice_level,veg_type:d.veg_type,jain_friendly:d.jain_friendly,allergens:d.allergens};
           })
         }));
+        send({type:'display_dishes',dishes:options.flatMap(r=>r.dishes.map(
+          ({dish_id,name,price,eta_minutes})=>({dish_id,name,price,eta_minutes})))});
         state.choices=[...seen].slice(-50);
         output={total:data.total,options};
       } else if (name==='view_cart') {

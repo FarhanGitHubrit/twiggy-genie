@@ -118,7 +118,7 @@ $('logout').onclick=async()=>{
   catch{$('logout').disabled=false;bubble('Sign-out failed. Please retry.');}
 };
 function showProfile(data){
-  $('location').textContent=data.city+' · '+({veg:'Vegetarian',jain:'Jain',nonveg:'Non-vegetarian',eggetarian:'Eggetarian'})[data.diet]+' · '+money(data.budget);
+  $('location').textContent=data.city+' · '+({veg:'Vegetarian',jain:'Jain',nonveg:'Non-vegetarian',eggetarian:'Eggetarian'})[data.diet]+' · Default '+money(data.budget);
 }
 let lastShortcut,suggestedButton;
 function retireSuggestion(){
@@ -432,7 +432,10 @@ $('dishSort').onchange=()=>$('searchDishes').requestSubmit();
 $('searchDishes').onsubmit=e=>{e.preventDefault();browse();};
 function showCart(data){
   $('browse').textContent=data.items.length?'+ Add more':'Browse dishes';
-  $('cartLimit').textContent='Limit '+money(data.budget)+(data.budget<data.profile_budget?' · Lower order limit':'');
+  const limit=$('cartLimit');
+  limit.replaceChildren();
+  node(limit,'span','Saved default '+money(data.profile_budget));
+  if(data.budget<data.profile_budget)node(limit,'span','Order limit '+money(data.budget));
   $('changeBudget').disabled=$('browseBudget').disabled=$('browse').disabled=busy;
   cart=data;
   const lines=$('lines'),totals=$('totals');
@@ -456,11 +459,10 @@ function showCart(data){
     action(controls,'Remove',()=>set(0),'Remove '+name).disabled=busy;
     if(i.blocked)node(line,'p',i.blocked,'error');
   }
-  row(totals,'Order budget',money(cart.budget));
+  row(totals,'Order limit',money(cart.budget));
   row(totals,'Remaining',money(Math.max(0,cart.budget-cart.total)));
   row(totals,'Estimated arrival',cart.items.length?cart.eta_minutes+' min':'—');
-  row(totals,'Total',money(cart.total));
-  totals.lastElementChild.classList.add('total');
+  $('cartTotal').textContent=money(cart.total);
   for(const message of cart.errors)node(totals,'p',message==='Budget exceeded'?
     'Cart is '+money(cart.total-cart.budget)+' over budget. Remove items or explicitly change your budget before checkout.':message,'error');
   $('preview').disabled=busy||!cart.items.length||!!cart.errors.length;
@@ -472,11 +474,56 @@ function bubble(text,cls='bubble'){
   scroll();
   return el;
 }
-// Format only literal monetary and time spans. Model output always remains text.
-function highlight(el){
-  const parts=el.textContent.split(/(₹\s*[\d,]+(?:\.\d{1,2})?|\b\d+\s*min(?:ute)?s?\b)/gi);
+// Only the browser presentation changes. Keep the original streamed text and tool IDs intact.
+function displayLine(line,dishes,showIds){
+  if(!dishes.size)return line;
+  const found=new Set();
+  const plain=line.replaceAll('*','').toLowerCase();
+  const visible=line.replace(/(?:\b(?:dish[ _]?)?id\s*:\s*)?(\*\*|\x60|)\b(D\d{4,})\b\1/gi,(token,wrapper,id)=>{
+    const dish=dishes.get(id.toUpperCase());
+    if(!dish)return token;
+    found.add(dish);
+    if(showIds||dish.ambiguous)return token;
+    return plain.includes(dish.name.toLowerCase())?'':dish.name;
+  });
+  if(!found.size)return line;
+  let result=visible.replace(/\s*[(\[]\s*(?:(?:dish[ _]?)?id\s*:?\s*)?[)\]]/gi,'')
+    .trimEnd();
+  if(found.size===1){
+    const [dish]=found;
+    if(!/₹|\b(?:INR|Rs)\b/i.test(line))result+=' · '+money(dish.price);
+    if(!/\b\d+\s*(?:min(?:ute)?s?|hr?s?)\b/i.test(line))result+=' · '+dish.eta_minutes+' min';
+  }
+  return result;
+}
+
+// A small allowlist, never HTML. Even text inside bold and list items stays inert.
+function highlight(el,source=el.textContent,dishes=new Map(),showIds=false){
   el.replaceChildren();
-  parts.forEach((part,i)=>{if(i%2)node(el,'strong',part);else el.append(part);});
+  let list,kind,previousText=false;
+  for(const raw of source.split(/\r?\n/)){
+    const line=displayLine(raw,dishes,showIds);
+    const marker=line.match(/^\s*(?:[-*+]|(\d{1,6})[.)])\s+(.+)$/);
+    let parent=el;
+    if(marker){
+      const tag=marker[1]?'ol':'ul';
+      if(!list||kind!==tag){
+        kind=tag;
+        list=node(el,tag,'');
+        if(marker[1])list.start=Number(marker[1]);
+      }
+      parent=node(list,'li','');
+    }else{
+      list=undefined;
+      if(previousText)el.append('\n');
+    }
+    previousText=!marker;
+    const parts=(marker?marker[2]:line).split(/(\*\*[^*\n]+\*\*|₹\s*[\d,]+(?:\.\d{1,2})?|\b\d+\s*min(?:ute)?s?\b)/gi);
+    parts.forEach((part,i)=>{
+      if(i%2)node(parent,'strong',part.startsWith('**')?part.slice(2,-2):part);
+      else if(part)parent.append(part);
+    });
+  }
 }
 let deadline;
 function clearApproval(){
@@ -507,7 +554,8 @@ function askForConsent(e,profile){
       node(article,'small',i.restaurant+' · '+money(i.price)+' each');
     }
     row(details,'Estimated arrival',cart.eta_minutes+' min');
-    row(details,'Budget',money(cart.budget));
+    if(cart.budget<cart.profile_budget)row(details,'Saved default',money(cart.profile_budget));
+    row(details,'Order limit',money(cart.budget));
     row(details,'Remaining',money(cart.budget-cart.total));
   }
   $('approval').hidden=false;
@@ -536,14 +584,24 @@ async function send(message,refresh=false){
   $('progress').textContent='Waiting for Genie…';
   if(!refresh)$('cartMessage').textContent='';
   showCart(cart);
-  let text,trace,step,confirmation,suggestion,done=false;
-  const outputs=[];
+  let text,trace,step,confirmation,suggestion,reviewCart,done=false;
+  const dishes=new Map();
+  const showIds=/\b(?:ids?|identifiers?|dish[ _]?codes?|D\d{4,})\b/i.test(message);
+  let source='';
+  const replies=[];
   function event(e){
     if(e.type==='text'){
-      if(!text){text=bubble('');outputs.push(text);}
-      text.append(e.text);
-      latestReply+=e.text;
+      if(!text){text=bubble('');replies.push(text);source='';}
+      source+=e.text;
+      highlight(text,source,dishes,showIds);
       $('progress').textContent='Receiving reply…';
+    }else if(e.type==='display_dishes'){
+      for(const dish of e.dishes){
+        for(const other of dishes.values()){
+          if(other.name===dish.name && other.dish_id!==dish.dish_id)other.ambiguous=dish.ambiguous=true;
+        }
+        dishes.set(dish.dish_id.toUpperCase(),dish);
+      }
     }else if(e.type==='tool_start'){
       text=undefined;
       if(!trace){
@@ -559,7 +617,7 @@ async function send(message,refresh=false){
       trace.firstElementChild.textContent='Order activity · '+count+(count===1?' step':' steps');
       step=undefined;
       $('progress').textContent='Waiting for Genie…';
-    }else if(e.type==='cart')showCart(e.cart);
+    }else if(e.type==='cart')reviewCart=e.cart;
     else if(e.type==='order')follow(e);
     else if(e.type==='suggestion')suggestion=e;
     else if(e.type==='confirmation')confirmation=e;
@@ -576,8 +634,12 @@ async function send(message,refresh=false){
       pending=lines.pop();
       for(const line of lines)if(line)event(JSON.parse(line));
     }
-    if(done&&!confirmation)showCart(await api('cart'));
-    if(confirmation&&done)askForConsent(confirmation,await api('profile'));
+    // Intermediate view_cart events can precede the turn's stricter constraints.
+    if(done&&confirmation){
+      const profile=await api('profile');
+      showCart(reviewCart);
+      askForConsent(confirmation,profile);
+    }else if(done)showCart(await api('cart'));
     if(!done)throw Error('Connection interrupted. Check your cart or order status.');
   }catch(err){
     clearApproval();
@@ -587,9 +649,9 @@ async function send(message,refresh=false){
     busy=false;
     for(const id of controls)$(id).disabled=false;
     if(step)step.textContent='Tool result unavailable';
-    for(const output of outputs)highlight(output);
-    if(outputs.length&&(lastShortcut||suggestion)){
-      const output=outputs.at(-1);
+    latestReply=replies.map(el=>el.innerText).join('\n');
+    if(text&&(lastShortcut||suggestion)){
+      const output=text;
       if(suggestion&&done){
         suggestedButton=action(output,'Add suggested dish',()=>mutate(suggestion.dish_id,suggestion.name,1,'add'));
         suggestedButton.className='primary';

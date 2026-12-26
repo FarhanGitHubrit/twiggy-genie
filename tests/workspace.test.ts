@@ -82,3 +82,34 @@ test('timeline marks only the reported step and replaces all progress on cancell
   assert.equal(panel.children.some((c:any)=>c.tag==='ol'),false);
   assert.equal(panel.children[1].textContent,'Cancelled');
 });
+
+test('Genie bold and ordered or unordered lists keep markup and URLs inert',()=>{
+  const {get,hooks}=workspace();
+  const el=get('reply');
+  const attack='<img src=x onerror=alert(1)>';
+  hooks.highlight(el,'**Options**\n- **'+attack+'** ₹210\n* [click](javascript:alert(1))\n1. <svg onload=alert(1)>');
+  assert.deepEqual(el.children.map((child:any)=>child.tag),['strong','ul','ol']);
+  const [,bullets,numbers]=el.children;
+  assert.equal(bullets.children.length,2);
+  assert.equal(bullets.children[0].children[0].textContent,attack);
+  assert.equal(bullets.children[1].children[0],'[click](javascript:alert(1))');
+  assert.equal(numbers.children[0].children[0],'<svg onload=alert(1)>');
+  assert.doesNotMatch(readFileSync('public/app.js','utf8'),/innerHTML|insertAdjacentHTML/);
+});
+
+test('suggestion presentation uses only known dish data and retains requested or ambiguous IDs',()=>{
+  const {get,hooks}=workspace();
+  const el=get('reply');
+  const dish={name:'Rice',price:210.25,eta_minutes:24,ambiguous:false};
+  const dishes=new Map([['D0123',dish]]);
+  const render=(line:string,ids=false)=>{
+    hooks.highlight(el,line,dishes,ids);
+    return el.children.map((part:any)=>part.textContent??part).join('');
+  };
+  assert.equal(render('**Rice** (Dish ID: D0123)'),'Rice · ₹210.25 · 24 min');
+  assert.equal(render('D0123 · ₹210.25 · 24 min'),'Rice · ₹210.25 · 24 min');
+  assert.equal(render('D0999'),'D0999');
+  assert.match(render('Rice (D0123)',true),/D0123/);
+  dish.ambiguous=true;
+  assert.match(render('Rice (D0123)'),/D0123/);
+});

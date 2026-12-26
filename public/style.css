@@ -104,14 +104,22 @@ nav button,#shortcuts button,#send,#voice summary{display:inline-flex;align-item
 #lines .item{margin-bottom:4px;font-weight:600}
 #lines small{display:block}
 #totals{border-top:1px solid var(--line);padding-top:8px;color:var(--soft)}
-#totals .item.total{color:var(--ink);font-size:21px;font-weight:600;letter-spacing:-.03em;border-top:1px solid var(--line);padding-top:16px;margin-top:20px}
-#preview{height:52px}
+#cartPanel{padding-bottom:0;scroll-padding-bottom:140px}
+#cartFooter{background:white;border-top:1px solid var(--line);margin-top:12px;padding:12px 0 max(14px,env(safe-area-inset-bottom))}
+#cartFooter .item{font-size:20px;letter-spacing:-.03em;margin:0;flex-wrap:wrap;gap:4px}
+#cartFooter .item span{white-space:normal}
+#emptyCart[hidden]~#cartFooter{position:sticky;bottom:0;z-index:1;box-shadow:0 -8px 12px -12px #30243d55}
+#preview{min-height:48px}
+#cartLimit{display:grid;gap:3px}
+.bubble ul,.bubble ol{margin:6px 0;padding-left:1.5em}
+.bubble li+li{margin-top:6px}
+.bubble li::marker{color:var(--accent);font-weight:600}
 #cartPanel .footnote{margin-top:16px}
-#status{margin-bottom:26px;background:var(--wash);border-radius:18px;padding:20px}
+#status{margin-bottom:16px;background:var(--wash);border-radius:18px;padding:14px 16px}
 #status h3{font-size:20px;letter-spacing:-.03em}
-#status ol{padding:12px 0;list-style:none}
-#status li{position:relative;padding:5px 0 5px 28px;color:var(--soft)}
-#status li::before{position:absolute;content:"";width:10px;height:10px;border:2px solid #968aa5;left:0;top:11px;border-radius:50%}
+#status ol{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 0;list-style:none;font-size:14px}
+#status li{position:relative;padding-left:19px;color:var(--soft)}
+#status li::before{position:absolute;content:"";width:10px;height:10px;border:2px solid #968aa5;left:0;top:4px;border-radius:50%}
 #status li.past::before{background:var(--accent);border-color:var(--accent)}
 #status li[aria-current]{font-weight:700;color:var(--ink)}
 #status li[aria-current]::before{background:var(--gold);border-color:var(--ink)}
@@ -159,7 +167,7 @@ html:has(#groupPanel[open]){overflow:hidden}
   #workspace{grid-template-columns:minmax(0,1fr)}
   #cartToggle{display:block;position:absolute;right:var(--gutter);top:64px;border-radius:24px;font-size:14px;padding:6px 12px;min-height:44px;background:var(--wash);color:var(--accent)}
   #workspace:not(.cartOpen) #cartPanel,#workspace.cartOpen #chat{display:none}
-  #cartPanel{border:0;padding:24px max(var(--gutter),calc((100% - 540px)/2))}
+  #cartPanel{border:0;padding:16px max(var(--gutter),calc((100% - 540px)/2)) 0}
   #shortcuts{padding:12px 0 4px}
   #compose{padding:4px 0 max(10px,env(safe-area-inset-bottom))}
   #groupPanel{padding:0 18px 18px}
