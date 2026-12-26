@@ -21,7 +21,7 @@ function workspace(){
   }
   const source=readFileSync('public/app.js','utf8').replace('export const speechTestHooks','const speechTestHooks');
   let expire:()=>void;
-  const hooks=runInNewContext(source+'\n({highlight,timeline,askForConsent,current:()=>reply})',{
+  const hooks=runInNewContext(source+'\n({stepper,highlight,timeline,askForConsent,current:()=>reply})',{
     window:{addEventListener(){}},crypto:{randomUUID},
     document:{createElement,getElementById:get,addEventListener(){}},
     setTimeout(callback:()=>void){expire=callback;},clearTimeout(){}
@@ -56,6 +56,19 @@ test('second confirmation requires fresh acknowledgement and expiry clears the r
   assert.equal(hooks.current(),undefined);
   assert.equal(get('approval').hidden,true);
   assert.match(get('messages').children[0].textContent,/expired/);
+});
+
+test('repeated browse taps use the displayed quantity and label each dish',()=>{
+  const {get,hooks}=workspace();
+  const steps=hooks.stepper(get('card'),'Rice',1,(n:number)=>{steps.value.textContent=String(n);});
+  assert.equal(steps.less.disabled,true);
+  assert.equal(steps.more['aria-label'],'Increase quantity of Rice');
+  steps.more.onclick();
+  steps.more.onclick();
+  steps.more.onclick();
+  assert.equal(steps.value.textContent,'4');
+  steps.less.onclick();
+  assert.equal(steps.value.textContent,'3');
 });
 
 test('timeline marks only the reported step and replaces all progress on cancellation',()=>{

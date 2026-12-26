@@ -554,3 +554,19 @@ test('SSE disconnect, session expiry and cancellation terminate subscriptions',a
   assert.match(await nextFrame(second),/CANCELLED/);
   assert.equal(await nextFrame(second),'');
 });
+
+test('shortcuts verify the budget explanation against otherwise eligible dishes',async t=>{
+  const {db,user,calls}=await fixture(t);
+  const customer=await user('veg',['peanut'],300);
+  db.exec("UPDATE dishes SET price_paise=27200 WHERE id='safe'");
+  await customer.write('cart/items',{dish_id:'safe',quantity:1});
+  for(const message of ['Show my usual','Suggest a meal for now']){
+    const text=answer(await customer.chat(message));
+    assert.match(text,/₹28\.00 remaining/);
+    if(message.includes('usual'))assert.match(text,/no previous/);
+  }
+  await customer.write('cart/items',{dish_id:'safe',quantity:0});
+  db.exec('UPDATE restaurants SET is_open=0');
+  assert.match(answer(await customer.chat('Show my usual')),/availability/);
+  assert.equal(calls.length,0);
+});

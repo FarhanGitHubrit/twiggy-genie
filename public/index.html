@@ -77,11 +77,12 @@
         <div id="ideas"><button id="ideaDiet">Vegetarian picks</button><button id="ideaPrice">Under ₹300</button><button id="ideaTime">Within 30 min</button></div>
       </div>
     </div>
-    <div id="approval" hidden>
+    <dialog id="approval" aria-labelledby="question" hidden>
+      <div id="reviewDetails"></div>
       <div role="status"><strong id="question"></strong><span id="expiry"></span></div>
       <label id="secondCheck" hidden><input id="reviewed" type="checkbox">I reviewed the total above ₹2,000.</label>
-      <div><button id="no">No, stop</button><button id="yes" class="primary">Yes, confirm</button></div>
-    </div>
+      <div class="cartActions"><button id="editReview">Edit cart</button><button id="no">No, stop</button><button id="yes" class="primary">Yes, confirm</button></div>
+    </dialog>
     <form id="compose">
       <div id="progress" role="status"></div>
       <div class="composer">
@@ -108,13 +109,24 @@
     <div class="bar"><h2>Your cart</h2><span id="count"></span></div>
     <div id="emptyCart">
       <svg viewBox="0 0 80 72" aria-hidden="true"><circle cx="40" cy="36" r="35" fill="#f0ecf8" stroke="none"/><path d="m17 31 6 25h34l6-25Zm10 0 9-16m17 16-9-16M33 39l1 9m13-9-1 9"/><path stroke="#bc8230" d="M62 10v10m-5-5h10"/></svg>
-      <h3>Your cart is empty</h3><p>Ask Genie to add a dish and review it here.</p>
+      <h3>Your cart is empty</h3><p>Browse dishes that fit your preferences or try Meal ideas.</p>
     </div>
+    <button id="browse">Browse dishes</button>
+    <p id="cartMessage" role="status"></p>
     <div id="lines"></div>
     <div id="totals"></div>
     <button class="primary" id="preview" disabled>Review order</button>
-    <p class="footnote">Edit quantities or swap dishes in chat. You confirm before any simulated order is placed.</p>
+    <p class="footnote">You confirm before any simulated order is placed.</p>
   </aside>
+  <dialog id="catalog" aria-labelledby="browseTitle">
+    <div class="bar"><h2 id="browseTitle">Browse dishes</h2><button id="backCart">Back to cart</button></div>
+    <form id="searchDishes" class="cartActions">
+      <input id="dishQuery" type="search" placeholder="Dish, restaurant or cuisine" aria-label="Dish, restaurant or cuisine" maxlength="120" autofocus>
+      <button>Search</button>
+    </form>
+    <p id="resultsInfo" role="status"></p>
+    <div id="matches"></div>
+  </dialog>
 </section>
 </main>
 <dialog id="groupPanel" aria-labelledby="groupTitle">

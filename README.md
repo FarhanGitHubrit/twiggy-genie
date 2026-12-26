@@ -419,3 +419,17 @@ Use a suggestion to send a request, or type your own. Expand Order activity to i
 Review the personal cart before confirming a simulated order. A preview can expire or become invalid after changes. Review again if prompted. Above ₹2,000 the confirmation panel requires another acknowledgement and a separate confirmation. Track the simulated order in the cart timeline. After a reload ask Genie to track the order by number. Group orders use a separate cart and manual Refresh. Only the host can review and confirm a group order.
 
 Run npm run build and npm test for local verification. The Phase 8C run passed all 78 tests. Isolated Chrome checks covered sign-in and refresh, settings, streaming chat, checkout, live order events, group invitations and unsupported voice APIs. No new services or setup are required.
+
+## Phase 8D personal cart
+
+Use Browse dishes or Add more to search by dish, restaurant or cuisine. Choose a quantity and Add. The cart shows the saved totals after each edit. Use Remove for the last portion. If no dish fits, check the displayed reason before changing your cart or profile. My usual and Meal ideas compare otherwise eligible matches with the remaining budget before attributing an empty result to cost.
+
+The authenticated GET /api/cart/dishes endpoint accepts optional q and page and returns up to 12 dishes per page. It applies the profile city, persisted cart limits and remaining paise to the shared catalog. POST /api/cart/items rechecks eligibility and delivery city in the write transaction. The browser supplies the quoted cart version in If-Match. A stale version returns 412. Review order uses the existing chat preview and consent turns. Edit cart leaves review without placing an order. The delivery label comes from Profile and stays outside model input.
+
+### Local verification
+
+Node 24.22.0 built successfully and passed 82 tests with zero skips, including the original 78. Four new tests cover browse eligibility, stale quantity edits, repeated quantity taps and the ₹272 cart with a ₹300 budget. The tests use loopback HTTP.
+
+Two isolated Chrome sessions used an in-memory synthetic catalog, a stub for regular chat and no Gemini requests. At 1366 × 812, search excluded a peanut dish, quantity changes updated totals, excess spend failed, removal emptied the cart and both shortcuts reported ₹28 remaining. After editing, the old preview returned HTTP 409. A fresh review placed one simulated order. Regular chat and group creation worked. At 375 × 812, adding 15 portions at ₹136 reached a separate ₹2,040 confirmation. The confirmation stayed disabled until acknowledgement. Declining left the order count at one. Captured states passed document, cart and dialog width checks. An earlier run exposed a repeated-tap bug and placed a second small simulated order in a discarded in-memory fixture. The corrected run checked the expensive total before consent.
+
+The browser checks used viewport emulation. Physical devices, live speech, live Gemini and the full M6 evaluation were outside this run.

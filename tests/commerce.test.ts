@@ -35,10 +35,10 @@ async function setup(t:TestContext) {
   assert.ok(address && typeof address!=='string');
   const url='http://127.0.0.1:'+address.port+'/api';
   function client(token?:string) {
-    return async(path:string,body?:unknown,expected:number|number[]=200)=>{
+    return async(path:string,body?:unknown,expected:number|number[]=200,version?:number)=>{
       const res=await fetch(url+path,{
         method:body===undefined?'GET':path==='/profile'?'PATCH':'POST',
-        headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+        headers:{'Content-Type':'application/json',...(version===undefined?{}:{'If-Match':'"'+version+'"'}),...(token?{Authorization:'Bearer '+token}:{})},
         body:JSON.stringify(body)
       });
       const json=await res.json();
@@ -291,4 +291,31 @@ test('failed edits retain the preview and successful checkout clears all other p
   await a(place,yes(original.confirmation_id),201);
   await a(place,yes(second.confirmation_id),409);
   assert.deepEqual((await a('/cart')).constraints,{});
+});
+
+test('a stale personal quantity cannot overwrite a newer edit or invalidate its preview',async t=>{
+  const {a}=await setup(t);
+  const first=await a(items,add());
+  await a(items,add(),200,first.version);
+  const preview=await a(pre,{});
+  await a(items,{...add('a',0),mode:'set'},412,first.version);
+  assert.equal((await a('/cart')).total,200);
+  await a(place,yes(preview.confirmation_id),201);
+});
+
+test('personal browse intersects delivery, profile, persisted limits and remaining paise',async t=>{
+  const {user,anonymous}=await setup(t);
+  const browse='/cart/dishes';
+  await anonymous(browse,undefined,401);
+  const call=await user({diet:'veg',allergens:['peanut'],budget:300});
+  assert.deepEqual((await call(browse)).items.map((i:any)=>i.dish.id),['a','e']);
+  assert.equal((await call(browse+'?q=blue')).total,1);
+  await call(items,add('g'),409);
+  await call(items,add('d'),409);
+  await call(items,{...add('a',2),constraints:{max_spice:0}});
+  assert.equal((await call(browse+'?q=blue')).reason,'unavailable');
+  await call(items,add('a'));
+  assert.equal((await call(browse)).reason,'budget');
+  await call(items,add('a'),409);
+  assert.equal((await call('/cart')).total,300);
 });
