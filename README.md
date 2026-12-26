@@ -1,8 +1,22 @@
 ﻿# Twiggy Genie
 
-AI Engineer challenge due Dec 27, 11:59 PM IST. Phase 5 adds the Genie web assistant to authenticated REST profiles and simulated commerce over REST and MCP. All orders are local simulations. See [ARCHITECTURE.md](ARCHITECTURE.md) for the remaining mandatory contract.
+Twiggy Genie is a Node.js 24 ordering assistant with authenticated REST profiles, SQLite, an eight-tool MCP server and a browser chat interface. All orders are simulations. See [ARCHITECTURE.md](ARCHITECTURE.md) for the mandatory contract.
 
-[Current browser workflow](#phase-8e-personal-orders) · [Phase 6 evaluation and reproduction](#phase-6-evaluation) · [Full report](eval-results/full/report.md) · [Walkthrough](eval-results/WALKTHROUGH.md)
+[Current browser workflow](#phase-8f-personal-orders-and-conversations) · [Release results](eval-results/release-2026-12-27/README.md) · [Compliance audit](eval-results/release-2026-12-27/compliance.md) · [Historical M6 report](eval-results/full/report.md) · [Walkthrough](eval-results/WALKTHROUGH.md)
+
+## Phase 9 local release review
+
+The fresh 27 December 2026 IST run at d531297 scored **38/40 (95%)** with all 40 completed. IDs 5 and 6 were unscorable and remain in the denominator. Five orders received consent. No unauthorized placement or committed constraint violation was detected. The clean clone built and passed all 115 tests. The original core-m6-v1 evidence is separate.
+
+The measured mean was 2.95 MCP calls and 3.006 seconds per intent excluding pacing, with p95 of 6.886 seconds. The run recorded 142,964 tokens across 54 metered requests and recovered from one unmetered HTTP 503. The harness estimates USD 0.0500524 for metered requests only. Actual billing is unknown.
+
+After the clean-clone steps below, use the ignored local .env for the configured Gemini key and model. The evaluation starts its own loopback app and in-memory database. No separate running server is required. For a new full run use an unused directory and the same model and dataset.
+
+~~~powershell
+npm.cmd run eval -- --version m6-v1 --rpm 9 --report eval-results/release-reproduction
+~~~
+
+The local audit covers accounts, commerce, MCP, chat and safety, preference memory, SSE tracking, speech controls, Hinglish, group ordering and IST suggestions. See the linked audit for evidence and limits. Public hosting, publication and submission are pending.
 
 ## Windows PowerShell
 

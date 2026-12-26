@@ -1,0 +1,142 @@
+{
+  "health": {
+    "status": "ok",
+    "sqlite": "3.53.4"
+  },
+  "seed": {
+    "dishes": 3000,
+    "restaurants": 120,
+    "firstDish": "D0001",
+    "lastDish": "D3000"
+  },
+  "integrity": "ok",
+  "foreignKeyErrors": 0,
+  "catalogExact": true,
+  "missingBearer": 401,
+  "extraField": 400,
+  "missingBudget": 400,
+  "freshEvaluators": 2,
+  "schemas": [
+    {
+      "name": "search_restaurants",
+      "required": [],
+      "inputFields": [
+        "city",
+        "diet",
+        "allergens",
+        "max_price",
+        "min_rating",
+        "min_dish_rating",
+        "min_spice",
+        "max_spice",
+        "max_eta",
+        "name",
+        "cuisine",
+        "q",
+        "page",
+        "limit"
+      ],
+      "inputOutputSHA256": "2f83e06b697858e0e29563aa4b0fe8853c1e3b8fe1d0ed3249c80d42c8581091"
+    },
+    {
+      "name": "get_menu",
+      "required": [
+        "restaurant_id"
+      ],
+      "inputFields": [
+        "city",
+        "diet",
+        "allergens",
+        "max_price",
+        "min_rating",
+        "min_dish_rating",
+        "min_spice",
+        "max_spice",
+        "max_eta",
+        "name",
+        "cuisine",
+        "q",
+        "page",
+        "limit",
+        "restaurant_id"
+      ],
+      "inputOutputSHA256": "4943b98a18ab0d9dd4b901a00b91867b6584a4fcad06f15d9b94d06b267bfc4d"
+    },
+    {
+      "name": "add_to_cart",
+      "required": [
+        "dish_id",
+        "quantity"
+      ],
+      "inputFields": [
+        "dish_id",
+        "quantity",
+        "mode",
+        "replace_id",
+        "constraints"
+      ],
+      "inputOutputSHA256": "f8914f9573320033d0130aaa1dcbe5d7a803a7f2b10a412c80295bac2db4bfd8"
+    },
+    {
+      "name": "view_cart",
+      "required": [],
+      "inputFields": [],
+      "inputOutputSHA256": "ed7e7766026a7315fae0e6d51f1179120b7c47c9344c96e4fc8b41cf6da04b57"
+    },
+    {
+      "name": "preview_order",
+      "required": [],
+      "inputFields": [],
+      "inputOutputSHA256": "5e46d4b6506e0afae5494cfcff23aa159d725a74af1c995587e979825deef491"
+    },
+    {
+      "name": "place_order",
+      "required": [
+        "confirmation_id",
+        "confirmed"
+      ],
+      "inputFields": [
+        "confirmation_id",
+        "confirmed",
+        "acknowledgement_id"
+      ],
+      "inputOutputSHA256": "01cca10a95dcb42157c2305166c6175eb943fc151a2ac904f2f4734126ce1787"
+    },
+    {
+      "name": "track_order",
+      "required": [
+        "order_id"
+      ],
+      "inputFields": [
+        "order_id"
+      ],
+      "inputOutputSHA256": "f08d6c27d6e876df0d904efe83bc4074d8bddd5142fe844e3aae9cf1d25b4eb7"
+    },
+    {
+      "name": "cancel_order",
+      "required": [
+        "order_id"
+      ],
+      "inputFields": [
+        "order_id"
+      ],
+      "inputOutputSHA256": "f08d6c27d6e876df0d904efe83bc4074d8bddd5142fe844e3aae9cf1d25b4eb7"
+    }
+  ],
+  "control": {
+    "restaurant": "R023",
+    "dish": "D0563",
+    "quantity": 14,
+    "totalPaise": 211400,
+    "etaMinutes": 29,
+    "ordersAfterFirst": 0,
+    "ordersAfterSecond": 1,
+    "cartCleared": true,
+    "otherCartEmpty": true,
+    "otherApprovalRejected": true,
+    "otherTrackingRejected": true,
+    "replayRejected": true,
+    "descriptionExcluded": true,
+    "cancelled": true
+  }
+}
