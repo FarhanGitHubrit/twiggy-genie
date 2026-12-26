@@ -2,6 +2,26 @@
 
 Phase 1 connects src/server.ts to the Express app in src/api and node:sqlite in src/database. GET /api/health queries SQLite and returns 200 on success or 503 on database failure. Phase 2 implements M1 and evaluator token issuance. Phase 3 implements M2 and backend confirmation safeguards. Phase 4 exposes M3 through authenticated Streamable HTTP. Phase 5 connects the Genie web assistant to that endpoint. Phase 6 audits backend guardrails and evaluates all supplied intents. Deployment is pending.
 
+## Request and data flow
+
+```mermaid
+flowchart TD
+  Web["Browser · HTML, CSS, JS"] -->|Same-origin cookie| API["Express · REST, chat and SSE"]
+  Client["External evaluator"] -->|POST /api/eval/token| API
+  Client -->|Bearer · Streamable HTTP| MCP["POST /mcp · eight typed tools"]
+  API -->|Authenticated turn| Agent["Agent · constraints and consent"]
+  Agent <-->|Streamed parts and function results| Model["Gemini"]
+  Agent -->|SDK client · bearer| MCP
+  MCP --> Services["Profile, catalog, cart and order services"]
+  API --> Services
+  Services <--> DB[("Persistent SQLite")]
+  Seed["Verified v1 JSON · seed script"] --> DB
+  Agent -->|NDJSON replies and tool summaries| Web
+  API -->|SSE order status| Web
+```
+
+Express serves the browser, REST and MCP from one process. The diagram shows logical flows. Chat output passes through Express. The agent calls its own HTTP endpoint, and only the consent handler can invoke placement from chat. Browser profile, group and cart controls also use authenticated REST. The [hosting checklist](SIGNOFF.md#persistent-disk-hosting-checklist) covers the HTTPS loop back through the proxy.
+
 ## M1 Account and profile
 
 POST /api/auth/signup accepts a flat profile with email and password. POST /api/auth/login accepts email and password. POST /api/eval/token accepts only the four evaluation fields and always inserts a fresh credentialless user. GET and PATCH /api/profile derive identity from a validated browser or bearer session. See README.md for executable requests and test commands.

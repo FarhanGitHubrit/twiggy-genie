@@ -1,5 +1,15 @@
 # AI usage log
 
+## Contribution and review
+
+The project author estimates that they wrote approximately **30% of the code** and reports manually reviewing the work phase by phase. This is a personal estimate. No line-count or Git authorship analysis was used to apportion the work. The author provided requirements, reviewed the UI and ordering behavior, supplied reproduction cases and previously checked Chrome microphone transcription and speech playback manually.
+
+Codex assisted with implementation, debugging, automated tests, synthetic browser checks, live evaluation and documentation as described below. The live Gemini scorer used scripted follow-ups and approvals. The author’s manual review and the automated score are separate evidence.
+
+## Phase 9 sign-off addendum
+
+After the original audit, the author supplied the exact G1–G3 and bonus wording. Codex reconciled it in [SIGNOFF.md](SIGNOFF.md) and the README, added the architecture diagram and hosting guidance, and cleared the three prefilled defaults in the example environment file. Historical evaluation artifacts remain unchanged. The isolated d531297 clone rebuilt, seeded twice with the blank template and explicit isolated paths, and passed 115/115 tests with zero skips. This review reused the prior live Gemini and Chrome evidence. It did not rerun the model evaluation, deploy a service or change billing.
+
 ## Phase 7B · 2026-12-25
 
 Codex reviewed the existing voice implementation and partial edits, extended Hindi and Hinglish parsing and the Gemini prompt, added regression tests, and prepared the documentation. The application keeps placement outside Gemini's function declarations. Consent is checked against the original message.

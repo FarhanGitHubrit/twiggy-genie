@@ -6,6 +6,10 @@ Twiggy Genie is a Node.js 24 ordering assistant with authenticated REST profiles
 
 ## Phase 9 local release review
 
+**[Current compliance sign-off and hosting checklist](SIGNOFF.md)** · [Architecture diagram](ARCHITECTURE.md#request-and-data-flow) · [Human and AI contributions](AI_USAGE.md#contribution-and-review)
+
+The sign-off addendum reconciles the official good-to-have wording supplied after the [original audit](eval-results/release-2026-12-27/compliance.md). The original audit remains a record of what was available at evaluation time.
+
 The fresh 27 December 2026 IST run at d531297 scored **38/40 (95%)** with all 40 completed. IDs 5 and 6 were unscorable and remain in the denominator. Five orders received consent. No unauthorized placement or committed constraint violation was detected. The clean clone built and passed all 115 tests. The original core-m6-v1 evidence is separate.
 
 The measured mean was 2.95 MCP calls and 3.006 seconds per intent excluding pacing, with p95 of 6.886 seconds. The run recorded 142,964 tokens across 54 metered requests and recovered from one unmetered HTTP 503. The harness estimates USD 0.0500524 for metered requests only. Actual billing is unknown.
@@ -16,7 +20,17 @@ After the clean-clone steps below, use the ignored local .env for the configured
 npm.cmd run eval -- --version m6-v1 --rpm 9 --report eval-results/release-reproduction
 ~~~
 
-The local audit covers accounts, commerce, MCP, chat and safety, preference memory, SSE tracking, speech controls, Hinglish, group ordering and IST suggestions. See the linked audit for evidence and limits. Public hosting, publication and submission are pending.
+### Current feature checklist
+
+| Requirement | Local status and evidence |
+| --- | --- |
+| M1–M3 | Accounts, profiles, commerce, evaluator tokens and exactly eight typed, authenticated Streamable HTTP MCP tools passed automated and local protocol checks. |
+| M4–M5 | Live Gemini chat, diet and allergen checks, consent, repeat confirmation above ₹2,000 and injection controls tested. The high-value and injection controls were separate from the official score. |
+| M6 | All 40 supplied cases completed. Public hosting, repository publication and submission remain pending. |
+| G1 | Streaming replies with a readable tool-call trace. Expand **Order activity** in a live conversation. |
+| G2 | Preference memory from past orders. **My usual** checks eligible previous purchases against current restrictions. |
+| G3 | Live order tracking pushed into the chat via SSE. The timeline also shows the selected order. |
+| Bonus | Voice input and playback, Hinglish, group ordering by shared link and time-of-day suggestions in IST. Weather is not implemented. |
 
 ## Windows PowerShell
 
@@ -39,6 +53,8 @@ if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne 'C05D33D4D9099778D618B759B38C
   throw 'Archive does not match the supplied v1 ZIP'
 }
 Expand-Archive -LiteralPath $zip -DestinationPath data
+if (!(Test-Path .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
+# For live chat, configure GEMINI_API_KEY and GEMINI_MODEL privately before startup.
 npm.cmd run seed
 npm.cmd run build
 npm.cmd test
@@ -46,6 +62,21 @@ npm.cmd start
 ```
 
 DATASET_PATH points to the directory containing restaurants.json and dishes.json. It defaults to ./data/twiggy_genie_v1. Set it in PowerShell for both tests and seeding, or in .env for the seed script. To verify idempotency in a separate PowerShell session, set $env:DATABASE_PATH to a fresh local .sqlite path and run npm.cmd run seed twice. Both runs should report 120 restaurants, 3000 dishes, 3133 allergen links and 6 cities. Keep data/, .env and SQLite files local.
+
+The tracked template contains six empty assignments. Leave PORT, DATABASE_PATH, DATASET_PATH and MCP_PUBLIC_ORIGIN blank for local defaults. Live Gemini uses GEMINI_MODEL=gemini-3.5-flash-lite and a private GEMINI_API_KEY. Build, seed and automated tests need no API key. The release clone used the supplied ZIP with the checksum above and cached npm packages. Download availability was not tested.
+
+### Try a synthetic account
+
+1. Open [the local app](http://localhost:3000), choose **Create an account** and use a unique example email such as `demo-01@example.org`. Generate a private, unique password of at least eight characters. Leave the optional address empty and use city-only delivery.
+2. Choose Bengaluru, Vegetarian, peanut as the allergen and ₹600 as the profile default. Each new personal order still requires a separate budget.
+3. Choose ₹250, open the cart and browse for `snack`. With Gemini configured, try “Find me a vegetarian snack under ₹200, no peanuts” and expand **Order activity**. The stricter amount allows ₹199.99. Check the listed allergens, quantity, total and ETA. Stop at review or approve a simulated purchase to try tracking and **My usual**.
+4. For group testing, create a second synthetic account in an independent browser profile. Share the invitation privately, join and add a dish. Refresh the host view to see contributions. Only the host can confirm. Sign out of both accounts afterward.
+
+### Category search
+
+For search and menu calls, `q` normally matches a case-insensitive substring of a dish name, restaurant name or cuisine. One recognized category (snack, breakfast, dessert, lunch or dinner, including aliases such as nashta and meetha) adds a dish-name classification filter. Any remaining query text must also match as a substring. For example, `breakfast dosa` requires both breakfast classification and a dosa match. To search literally, include double quotes in the value, as in `{"q":"\"snack\""}`. Omit `q` for attribute-only filters.
+
+The archive has no meal label. The name rules can miss unfamiliar dishes and never use restaurant descriptions. Diet, listed allergens, availability, price and ETA checks still apply. A chat alternative outside the selection is labeled separately. “No listed peanut allergen” does not establish absence of cross-contact.
 
 ## Local dataset
 
@@ -397,7 +428,7 @@ With the existing seeded setup, run `npm.cmd run dev` and open [Twiggy Genie](ht
 3. Watch the status beside your cart and in chat. ACCEPTED normally appears after 30 seconds. Send **Track order #1** with your actual order number to resume after signing back in.
 4. Choose **My usual** or type **Reorder my last meal** for a single eligible dish from prior purchases. Current menu prices apply. Without eligible history Genie explains and offers a current option when possible.
 
-These shortcuts use the existing authenticated `POST /api/chat`. The browser opens `GET /api/orders/:id/events` with a bearer header after placement or tracking. Only one order streams per user at a time. Opening another replaces the earlier stream. The active page retries interruptions up to three times.
+These shortcuts use the existing authenticated `POST /api/chat`. The browser opens `GET /api/orders/:id/events` with its same-origin session cookie after placement or tracking. API clients can use a bearer header. Only one order streams per user at a time. Opening another replaces the earlier stream. The active page retries interruptions up to three times.
 
 Run `npm.cmd run build` and `npm.cmd test`. Phase 7A passed 51 tests including all 44 baseline tests. A separate headless Chrome check used an isolated seeded database and an accelerated lifecycle clock. Signup, a meal suggestion, preview, simulated placement, live ACCEPTED, a history-based preview and a 390 px width check passed. These paths require no Gemini request. The original m6-v1 evaluation remains 38/40 with zero committed violations and was not rerun for these additions.
 
