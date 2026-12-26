@@ -14,8 +14,7 @@ const input=z.strictObject({
   reply_to:z.int().positive().optional()
 });
 
-export function chat(db:DatabaseSync,clock:()=>number,model:Model):RequestHandler {
-  const sessions=new Map<string,Conversation>();
+export function chat(db:DatabaseSync,clock:()=>number,model:Model,sessions:Map<string,Conversation>):RequestHandler {
   const busy=new Set<number>();
   return async(req,res)=>{
     const user=Number(res.locals.user);

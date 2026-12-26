@@ -570,3 +570,29 @@ test('shortcuts verify the budget explanation against otherwise eligible dishes'
   assert.match(answer(await customer.chat('Show my usual')),/availability/);
   assert.equal(calls.length,0);
 });
+
+test('a shortcut exposes an eligible dish without placing and its chat limit survives a budget increase',async t=>{
+  const {base,a,user,calls,count}=await fixture(t);
+  const rows=await a.chat('Show my usual within ₹125');
+  const choice=last(rows,'suggestion');
+  assert.ok(['safe','other','slow'].includes(choice.dish_id));
+  assert.equal(last(rows,'cart').cart.total,0);
+  await a.write('profile',{budget:600});
+  async function browser(path:string,body?:object,token=a.token,status=200){
+    const res=await fetch(base+'/api/'+path,{method:body?'POST':'GET',
+      headers:{'X-Twiggy-Conversation':a.id,Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify(body)});
+    assert.equal(res.status,status);
+    return res.json();
+  }
+  assert.equal((await browser('cart/dishes')).budget,125);
+  const b=await user();
+  assert.equal((await browser('cart',undefined,b.token)).budget,5000);
+  const added=await browser('cart/items',{dish_id:choice.dish_id,quantity:1});
+  assert.equal(added.constraints.max_total,125);
+  await browser('cart/items',{dish_id:choice.dish_id,quantity:1},a.token,409);
+  assert.equal((await browser('cart/dishes')).reason,'budget');
+  assert.equal(events(await a.chat('yes'),'confirmation').length,0);
+  assert.equal(count(),0);
+  assert.equal(calls.length,0);
+});

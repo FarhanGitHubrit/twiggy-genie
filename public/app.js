@@ -75,7 +75,7 @@ function node(parent,tag,text,cls=''){
 function error(form,text){form.querySelector('.error').textContent=text;}
 async function api(path,body,method=body?'POST':'GET',revision){
   const res=await fetch('/api/'+path,{method,credentials:'same-origin',headers:{
-    'Content-Type':'application/json','X-Twiggy-Client':'browser',...(revision?{'If-Match':revision}:{})},
+    'Content-Type':'application/json','X-Twiggy-Client':'browser','X-Twiggy-Conversation':conversation_id,...(revision?{'If-Match':revision}:{})},
     body:JSON.stringify(body),redirect:'error'});
   if (res.status===401 && !$('workspace').hidden) {watch?.abort();location.reload();throw Error('Session expired');}
   if (!res.ok) throw Object.assign(Error((await res.json()).error||'Request failed'),{status:res.status});
@@ -120,21 +120,108 @@ $('logout').onclick=async()=>{
 function showProfile(data){
   $('location').textContent=data.city+' · '+({veg:'Vegetarian',jain:'Jain',nonveg:'Non-vegetarian',eggetarian:'Eggetarian'})[data.diet]+' · '+money(data.budget);
 }
-$('profileBtn').onclick=async()=>{
+let lastShortcut,suggestedButton;
+function retireSuggestion(){
+  if(suggestedButton)suggestedButton.disabled=true;
+  suggestedButton=undefined;
+}
+async function refreshProfile(saved){
+  showProfile(saved);
+  clearApproval();
+  retireSuggestion();
+  $('preview').disabled=true;
+  try{
+    showCart(await api('cart'));
+    const over=cart.total>cart.budget;
+    const note='Saved default '+money(saved.budget)+'. '+(over?
+      'Cart is '+money(cart.total-cart.budget)+' over budget. Remove items or change the budget.':
+      cart.errors.length?'Remove blocked dishes before checkout.':
+      cart.items.length?'Review your cart again before confirming.':'');
+    $('cartMessage').className='';
+    $('cartMessage').textContent=note;
+    if($('catalog').open)await browse(1,over?'Saved default '+money(saved.budget)+'.':note);
+    if(lastShortcut)await send(lastShortcut,true);
+    else bubble(note);
+  }catch{
+    const warning='Preferences saved. Reload to verify your cart before checkout.';
+    $('cartMessage').textContent=$('browseNotice').textContent=warning;
+    bubble(warning,'bubble error');
+  }
+}
+async function openSettings(){
   try{
     const {openProfile}=await import('./profile.js');
-    await openProfile(api,async saved=>{
-      showProfile(saved);
-      clearApproval();
-      $('preview').disabled=true;
-      try{
-        const updated=await api('cart');
-        showCart(updated);
-        bubble('Preferences saved. '+(updated.errors.length?'Review the blocked cart items before checkout.':
-          updated.items.length?'Review your cart again before confirming.':'Your next search will use your new settings.'));
-      }catch{bubble('Preferences saved. Reload to check your current cart.');}
-    });
-  }catch{bubble('Could not open Profile. Check your connection and try again.');}
+    await openProfile(api,refreshProfile);
+    $('close').focus();
+  }catch{
+    const text='Could not open Profile. Check your connection and try again.';
+    if($('catalog').open)$('resultsInfo').textContent=text;
+    else bubble(text);
+  }
+}
+$('profileBtn').onclick=openSettings;
+const budgetDialog=$('budgetDialog'),amount=$('newBudget');
+let settingsRevision,saving=false;
+function budgetPending(value){
+  saving=value;
+  for(const id of ['newBudget','clearBudget','cancelBudget','saveBudget'])$(id).disabled=value;
+}
+async function changeBudget(){
+  if(busy||budgetDialog.open)return;
+  $('budgetError').textContent='';
+  $('savedDefault').textContent='Loading saved default…';
+  amount.value='';
+  amount.removeAttribute('aria-invalid');
+  budgetPending(true);
+  budgetDialog.showModal();
+  try{
+    const {profile,revision}=await api('profile/settings');
+    settingsRevision=revision;
+    $('savedDefault').textContent='Saved default '+money(profile.budget)+
+      (cart.constraints.max_total!==undefined?' · Explicit order limit '+money(cart.constraints.max_total):'');
+    amount.value=String(profile.budget);
+    budgetPending(false);
+    amount.focus();
+    amount.select();
+  }catch{
+    saving=false;
+    $('cancelBudget').disabled=false;
+    $('budgetError').textContent='Could not load your budget. Close and retry.';
+  }
+}
+$('changeBudget').onclick=$('browseBudget').onclick=changeBudget;
+budgetDialog.oncancel=e=>{if(saving)e.preventDefault();};
+$('cancelBudget').onclick=()=>budgetDialog.close();
+amount.oninput=()=>{
+  $('budgetError').textContent='';
+  amount.removeAttribute('aria-invalid');
+};
+$('clearBudget').onclick=()=>{amount.value='';amount.oninput();amount.focus();};
+$('budgetForm').onsubmit=async e=>{
+  e.preventDefault();
+  if(saving||$('saveBudget').disabled)return;
+  const value=amount.value.trim(),budget=Number(value);
+  if(!/^\d+(?:\.\d{1,2})?$/.test(value)||budget<=0||budget*100>2**52){
+    $('budgetError').textContent='Enter a positive INR amount with up to two decimal places.';
+    amount.setAttribute('aria-invalid','true');
+    amount.focus();
+    return;
+  }
+  budgetPending(true);
+  $('budgetError').textContent='';
+  amount.removeAttribute('aria-invalid');
+  $('saveBudget').textContent='Saving…';
+  try{
+    const saved=await api('profile',{budget},'PATCH',settingsRevision);
+    await refreshProfile(saved);
+    budgetDialog.close();
+  }catch(err){
+    $('budgetError').textContent=err.status===412?'Settings changed. Cancel and reopen Change budget.':
+      'Could not save your budget. Check the amount and try again.';
+  }finally{
+    budgetPending(false);
+    $('saveBudget').textContent='Save';
+  }
 };
 async function restore(){
   const user=await api('profile');
@@ -217,6 +304,7 @@ async function mutate(id,name,quantity,mode){
   busy=true;
   clearApproval();
   const browsing=$('catalog').open;
+  const reducing=mode==='set' && cart.items.some(i=>(i.dish_id??i.dish.id)===id && i.quantity>quantity);
   const focused=document.activeElement?.getAttribute('aria-label');
   const message=$(browsing?'resultsInfo':'cartMessage');
   message.className='';
@@ -226,26 +314,37 @@ async function mutate(id,name,quantity,mode){
   $('compose').inert=$('shortcuts').inert=true;
   $('profileBtn').disabled=true;
   $('matches').inert=$('searchDishes').inert=true;
-  $('backCart').disabled=true;
+  $('pages').inert=true;
+  $('changeBudget').disabled=$('browseBudget').disabled=$('backCart').disabled=true;
   $('preview').disabled=true;
   try{
     cart=await api('cart/items',{dish_id:id,quantity,mode},'POST','"'+cart.version+'"');
-    if(browsing)editCart();
+    retireSuggestion();
+    lastShortcut=undefined;
     $('cartMessage').className='';
     $('cartMessage').textContent=name+(quantity?mode==='add'?' added.':' updated.':' removed.')+
       ' Total '+money(cart.total)+' · '+money(Math.max(0,cart.budget-cart.total))+' remaining.';
+    if(browsing){
+      await browse(1,name+' added. Cart total '+money(cart.total)+'.');
+      $('resultsInfo').focus({preventScroll:true});
+    }else if(mode==='add')editCart();
   }catch(err){
     let refreshed=false;
     try{cart=await api('cart');refreshed=true;}catch{}
     message.className='error';
-    message.textContent=refreshed?err.message+' '+money(Math.max(0,cart.budget-cart.total))+' remaining.':
+    const reason=err.message!=='Budget exceeded'?err.message:reducing?
+      'That quantity would still be over budget. Remove a dish or change the budget.':
+      'This addition would exceed your order budget.';
+    message.textContent=refreshed?reason+' '+money(Math.max(0,cart.budget-cart.total))+' remaining.':
       'Could not verify your cart. Reload before retrying.';
     if(browsing)$('catalog').scrollTop=0;
+    else if(mode==='add')editCart();
   }finally{
     busy=false;
     $('lines').inert=$('compose').inert=$('shortcuts').inert=false;
     $('matches').inert=$('searchDishes').inert=false;
-    $('profileBtn').disabled=$('backCart').disabled=false;
+    $('pages').inert=false;
+    $('changeBudget').disabled=$('browseBudget').disabled=$('profileBtn').disabled=$('backCart').disabled=false;
     showCart(cart);
     if(!$('catalog').open){
       const line=[...$('lines').children].find(el=>el.dataset.id===id);
@@ -256,29 +355,41 @@ async function mutate(id,name,quantity,mode){
   }
 }
 let request=0;
-async function browse(page=1){
+async function browse(page=1,notice=''){
   const serial=++request;
   const panel=$('catalog'),list=$('matches'),info=$('resultsInfo');
   const q=$('dishQuery').value.trim();
   list.replaceChildren();
+  $('pages').replaceChildren();
+  $('browseNotice').textContent=notice;
   panel.scrollTop=0;
+  const min=$('minPrice').value,max=$('maxPrice').value;
+  if(min&&max&&Number(min)>Number(max)){
+    info.textContent='Minimum price must be at most the maximum price.';
+    $('minPrice').focus();
+    return;
+  }
   info.className='';
   info.textContent='Finding eligible dishes…';
   try{
-    const data=await api('cart/dishes?page='+page+(q?'&q='+encodeURIComponent(q):''));
+    const query=new URLSearchParams({page,sort:$('dishSort').value});
+    for(const [key,value] of Object.entries({q,min,max}))if(value)query.set(key,value);
+    const data=await api('cart/dishes?'+query);
     if(serial!==request||!panel.open)return;
+    $('browseLimit').textContent='Cart '+money(data.total_paise/100)+' of '+money(data.budget);
     const reasons={
-      blocked:'Resolve the blocked items in your cart first.',
+      keyword:'No dishes, restaurants or cuisines match that search.',
+      range:'No eligible dishes in that price range.',
+      blocked:data.remaining<0?'Cart is '+money(-data.remaining)+' over budget. Remove items or change the budget.':'Resolve the blocked items in your cart first.',
       city:'The cart city differs from your delivery city. Check Profile or edit your cart.',
-      unavailable:'No available dishes match this search and your restrictions.',
+      unavailable:'No available matches under your diet, allergen exclusions and order restrictions.',
       budget:'Matching dishes exceed the remaining budget.'
     };
     info.textContent=data.city+' · '+money(Math.max(0,data.remaining))+' remaining · '+
-      (reasons[data.reason]??data.total+' matches');
+      (reasons[data.reason]??data.total+(data.total===1?' match':' matches'));
     if(!data.items.length){
-      if(q)action(list,'Clear search',()=>{$('dishQuery').value='';browse();});
       action(list,'Edit cart',editCart);
-      action(list,'Check profile',()=>{panel.close();$('profileBtn').click();});
+      action(list,'Check profile',openSettings);
       return;
     }
     for(const {dish:d,restaurant} of data.items){
@@ -302,8 +413,8 @@ async function browse(page=1){
       }
       update();
     }
-    if(page>1)action(list,'Previous dishes',()=>browse(page-1));
-    if(page*12<data.total)action(list,'More dishes',()=>browse(page+1));
+    if(page>1)action($('pages'),'Previous dishes',()=>browse(page-1));
+    if(page*12<data.total)action($('pages'),'More dishes',()=>browse(page+1));
   }catch{
     if(serial!==request)return;
     info.textContent='Could not load dishes.';
@@ -311,14 +422,18 @@ async function browse(page=1){
   }
 }
 $('browse').onclick=()=>{
-  $('dishQuery').value='';
+  $('searchDishes').reset();
+  $('browseLimit').textContent='Order limit '+money(cart.budget);
   $('catalog').showModal();
   browse();
 };
+$('resetFilters').onclick=()=>{$('searchDishes').reset();$('dishQuery').focus();browse();};
+$('dishSort').onchange=()=>$('searchDishes').requestSubmit();
 $('searchDishes').onsubmit=e=>{e.preventDefault();browse();};
 function showCart(data){
   $('browse').textContent=data.items.length?'+ Add more':'Browse dishes';
-  $('browse').disabled=busy;
+  $('cartLimit').textContent='Limit '+money(data.budget)+(data.budget<data.profile_budget?' · Lower order limit':'');
+  $('changeBudget').disabled=$('browseBudget').disabled=$('browse').disabled=busy;
   cart=data;
   const lines=$('lines'),totals=$('totals');
   lines.replaceChildren();
@@ -346,7 +461,8 @@ function showCart(data){
   row(totals,'Estimated arrival',cart.items.length?cart.eta_minutes+' min':'—');
   row(totals,'Total',money(cart.total));
   totals.lastElementChild.classList.add('total');
-  for(const message of cart.errors)node(totals,'p',message,'error');
+  for(const message of cart.errors)node(totals,'p',message==='Budget exceeded'?
+    'Cart is '+money(cart.total-cart.budget)+' over budget. Remove items or explicitly change your budget before checkout.':message,'error');
   $('preview').disabled=busy||!cart.items.length||!!cart.errors.length;
 }
 function scroll(){const log=$('messages');log.scrollTop=log.scrollHeight;}
@@ -401,22 +517,26 @@ function askForConsent(e,profile){
     bubble('Approval expired. Review your cart again to get a new preview.','bubble error');
   },Math.max(0,e.expires_at-Date.now()));
 }
-async function send(message){
+async function send(message,refresh=false){
   if(busy||!message.trim())return;
-  if($('workspace').classList.contains('cartOpen'))cartView(false);
+  retireSuggestion();
+  lastShortcut=['Show my usual','Suggest a meal for now'].includes(message)?message:undefined;
+  if(!refresh&&$('workspace').classList.contains('cartOpen'))cartView(false);
   busy=true;
   $('voice').open=false;
   stopRecognition();stopVoice();latestReply='';
   const reply_to=reply;
   clearApproval();
-  $('message').value='';
-  bubble(message,'bubble me');
+  if(!refresh){
+    $('message').value='';
+    bubble(message,'bubble me');
+  }
   const controls=['send','preview','usual','meal','groups','profileBtn','yes','no'];
   for(const id of controls)$(id).disabled=true;
   $('progress').textContent='Waiting for Genie…';
-  $('cartMessage').textContent='';
+  if(!refresh)$('cartMessage').textContent='';
   showCart(cart);
-  let text,trace,step,confirmation,done=false;
+  let text,trace,step,confirmation,suggestion,done=false;
   const outputs=[];
   function event(e){
     if(e.type==='text'){
@@ -441,6 +561,7 @@ async function send(message){
       $('progress').textContent='Waiting for Genie…';
     }else if(e.type==='cart')showCart(e.cart);
     else if(e.type==='order')follow(e);
+    else if(e.type==='suggestion')suggestion=e;
     else if(e.type==='confirmation')confirmation=e;
     else if(e.type==='error'){confirmation=undefined;clearApproval();bubble(e.message,'bubble error');}
     else if(e.type==='done')done=true;
@@ -455,6 +576,7 @@ async function send(message){
       pending=lines.pop();
       for(const line of lines)if(line)event(JSON.parse(line));
     }
+    if(done&&!confirmation)showCart(await api('cart'));
     if(confirmation&&done)askForConsent(confirmation,await api('profile'));
     if(!done)throw Error('Connection interrupted. Check your cart or order status.');
   }catch(err){
@@ -466,8 +588,12 @@ async function send(message){
     for(const id of controls)$(id).disabled=false;
     if(step)step.textContent='Tool result unavailable';
     for(const output of outputs)highlight(output);
-    if(outputs.length&&['Show my usual','Suggest a meal for now'].includes(message)){
+    if(outputs.length&&(lastShortcut||suggestion)){
       const output=outputs.at(-1);
+      if(suggestion&&done){
+        suggestedButton=action(output,'Add suggested dish',()=>mutate(suggestion.dish_id,suggestion.name,1,'add'));
+        suggestedButton.className='primary';
+      }
       if(cart.items.length)action(output,'Edit cart',editCart);
       action(output,'Browse dishes',()=>$('browse').click());
     }
@@ -476,14 +602,14 @@ async function send(message){
     scroll();
     showCart(cart);
     if(reply)$('editReview').focus();
-    else $('message').focus();
+    else if(!refresh)$('message').focus();
   }
 }
 $('compose').onsubmit=e=>{e.preventDefault();send($('message').value.trim());};
 $('reviewed').onchange=()=>{$('yes').disabled=busy||!$('reviewed').checked;};
 $('yes').onclick=()=>send('Yes');
 $('ideaDiet').onclick=()=>send('Show me vegetarian dishes within my budget');
-$('ideaPrice').onclick=()=>send('Show me dishes under ₹300');
+$('ideaPrice').onclick=()=>send('Show me dishes within my budget');
 $('ideaTime').onclick=()=>send('Show me dishes that arrive within 30 minutes');
 $('no').onclick=()=>send('No');
 $('preview').onclick=()=>send('Review cart');

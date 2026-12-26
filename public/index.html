@@ -74,7 +74,7 @@
         <img src="/chef.svg" alt="" width="620" height="480">
         <h1>What are you <em>craving?</em></h1>
         <p>Tell me what sounds good, your budget or how soon you want to eat.</p>
-        <div id="ideas"><button id="ideaDiet">Vegetarian picks</button><button id="ideaPrice">Under ₹300</button><button id="ideaTime">Within 30 min</button></div>
+        <div id="ideas"><button id="ideaDiet">Vegetarian picks</button><button id="ideaPrice">Within my budget</button><button id="ideaTime">Within 30 min</button></div>
       </div>
     </div>
     <dialog id="approval" aria-labelledby="question" hidden>
@@ -107,6 +107,7 @@
   <aside id="cartPanel" aria-label="Cart and orders" tabindex="-1">
     <section id="status" aria-label="Order progress" hidden></section>
     <div class="bar"><h2>Your cart</h2><span id="count"></span></div>
+    <div class="budgetBar"><span id="cartLimit"></span><button id="changeBudget">Change budget</button></div>
     <div id="emptyCart">
       <svg viewBox="0 0 80 72" aria-hidden="true"><circle cx="40" cy="36" r="35" fill="#f0ecf8" stroke="none"/><path d="m17 31 6 25h34l6-25Zm10 0 9-16m17 16-9-16M33 39l1 9m13-9-1 9"/><path stroke="#bc8230" d="M62 10v10m-5-5h10"/></svg>
       <h3>Your cart is empty</h3><p>Browse dishes that fit your preferences or try Meal ideas.</p>
@@ -119,13 +120,40 @@
     <p class="footnote">You confirm before any simulated order is placed.</p>
   </aside>
   <dialog id="catalog" aria-labelledby="browseTitle">
-    <div class="bar"><h2 id="browseTitle">Browse dishes</h2><button id="backCart">Back to cart</button></div>
-    <form id="searchDishes" class="cartActions">
+    <div class="bar"><h2 id="browseTitle">Browse dishes</h2><button id="backCart" class="primary">View cart</button></div>
+    <div class="budgetBar"><span id="browseLimit"></span><button id="browseBudget">Change budget</button></div>
+    <form id="searchDishes">
       <input id="dishQuery" type="search" placeholder="Dish, restaurant or cuisine" aria-label="Dish, restaurant or cuisine" maxlength="120" autofocus>
-      <button>Search</button>
+      <label>Min ₹<input id="minPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Any"></label>
+      <label>Max ₹<input id="maxPrice" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Any"></label>
+      <label>Sort by<select id="dishSort">
+        <option value="recommended">Recommended</option>
+        <option value="cheap">Price ↑</option>
+        <option value="expensive">Price ↓</option>
+        <option value="fast">Fastest ETA</option>
+      </select></label>
+      <button class="primary">Search</button><button type="button" id="resetFilters">Reset filters</button>
     </form>
-    <p id="resultsInfo" role="status"></p>
+    <p id="browseNotice" role="status"></p>
+    <p id="resultsInfo" role="status" tabindex="-1"></p>
     <div id="matches"></div>
+    <div class="cartActions" id="pages"></div>
+  </dialog>
+  <dialog id="budgetDialog" aria-labelledby="budgetTitle">
+    <form id="budgetForm" novalidate>
+      <h2 id="budgetTitle">Change budget</h2>
+      <p id="savedDefault"></p>
+      <label>New maximum (₹)
+        <input id="newBudget" inputmode="decimal" autocomplete="off" required aria-describedby="defaultHelp budgetError">
+      </label>
+      <p id="defaultHelp" class="small">Save updates your default for future orders. A lower limit set in chat or for this order still applies.</p>
+      <p id="budgetError" class="error" role="alert"></p>
+      <div class="cartActions">
+        <button type="button" id="clearBudget">Clear</button>
+        <button type="button" id="cancelBudget">Cancel</button>
+        <button class="primary" id="saveBudget">Save</button>
+      </div>
+    </form>
   </dialog>
 </section>
 </main>

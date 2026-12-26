@@ -1,5 +1,6 @@
 import { groups } from './groups.ts';
 import { createHmac } from 'node:crypto';
+import type { Conversation } from '../agent/turn.ts';
 import { chat } from './chat.ts';
 import { gemini, type Model } from '../agent/model.ts';
 import { mcpHttp } from '../mcp/http.ts';
@@ -118,10 +119,11 @@ export function createApp(db: DatabaseSync, clock:()=>number = Date.now, model:M
     }));
   });
 
-  app.post('/api/chat',chat(db,clock,model));
+  const conversations=new Map<string,Conversation>();
+  app.post('/api/chat',chat(db,clock,model,conversations));
   app.use('/api/groups',groups(db,clock));
   app.get('/api/orders/:id/events',liveOrders(db,clock));
-  app.use('/api',commerce(db,clock));
+  app.use('/api',commerce(db,clock,conversations));
   app.use(express.static('public'));
   const errorHandler: express.ErrorRequestHandler = (error,_req,res,_next) => {
     if (error instanceof CommerceError) return res.status(error.status).json({error:error.message});

@@ -43,6 +43,6 @@ export async function suggest(message:string,now:number,history:(()=>ReturnType<
   const lead=past?'From your history ('+past.frequency+' prior '+(past.frequency===1?'order':'orders')+'): ':
     (personal.length?(usualOver?'Your usual costs more than the '+budget+' ':
       'Your previous dishes are unavailable under your current restrictions. '):intro)+'For '+period+' (IST): ';
-  return {id:d.id,text:lead+label(d.name)+' from '+label(r.name)+' · ₹'+d.price.toFixed(2)+
+  return {id:d.id,name:label(d.name),text:lead+label(d.name)+' from '+label(r.name)+' · ₹'+d.price.toFixed(2)+
     ' · '+d.eta_minutes+' min. Add one and review your cart?'};
 }

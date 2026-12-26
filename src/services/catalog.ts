@@ -112,7 +112,7 @@ export function violation({customer}: Context, {restaurant:r,dish:d}: Entry, f: 
   if (f.max_eta && d.eta_minutes > f.max_eta) return 'ETA constraint';
 }
 
-export function catalog(ctx: Context, f: z.output<typeof filters>, id?: string) {
+export function catalog(ctx: Context, f: z.output<typeof filters>, id?: string, onMatch?:()=>void) {
   const rows = ctx.db.prepare(projection+source+`
     WHERE (? IS NULL OR r.id=?) AND (? IS NULL OR r.city=?)
     AND instr(lower(r.name),lower(?)) AND instr(lower(r.cuisine),lower(?))
@@ -125,8 +125,9 @@ export function catalog(ctx: Context, f: z.output<typeof filters>, id?: string) 
     const entry = describe(ctx,row as Row);
     const {restaurant:r,dish:d} = entry;
     if (id && !groups.has(r.id)) groups.set(r.id,{...r,dishes:[]});
-    if (violation(ctx,entry,f)) continue;
     if (f.q && ![r.name,r.cuisine,d.name].some(s=>s.toLowerCase().includes(f.q!.toLowerCase()))) continue;
+    onMatch?.();
+    if (violation(ctx,entry,f)) continue;
     if (!groups.has(r.id)) groups.set(r.id,{...r,dishes:[]});
     groups.get(r.id)!.dishes.push(d);
   }

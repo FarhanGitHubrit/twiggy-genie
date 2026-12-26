@@ -319,3 +319,48 @@ test('personal browse intersects delivery, profile, persisted limits and remaini
   await call(items,add('a'),409);
   assert.equal((await call('/cart')).total,300);
 });
+
+test('browse distinguishes search, restrictions, range and affordability before paging',async t=>{
+  const {user}=await setup(t);
+  const call=await user({budget:300,allergens:['peanut']});
+  const browse=(query:string)=>call('/cart/dishes?'+query);
+  assert.equal((await browse('q=missing')).reason,'keyword');
+  assert.equal((await browse('q=curry')).reason,'unavailable');
+  assert.equal((await browse('q=soup')).reason,'unavailable');
+  assert.equal((await browse('min=99&max=99.99')).reason,'range');
+  const ids=async(query:string)=>(await browse(query)).items.map((i:any)=>i.dish.id);
+  assert.deepEqual(await ids('sort=cheap&min=100.01&max=150'),['e','b']);
+  assert.deepEqual(await ids('sort=expensive'),['c','b','e','a']);
+  assert.deepEqual(await ids('sort=fast'),['a','b','c','e']);
+  for(const query of ['max=-3','min=10&max=1','sort=rating','min=0.001','max=1e4'])
+    await call('/cart/dishes?'+query,undefined,400);
+  await call(items,add('a',2));
+  assert.equal((await browse('q=noodles')).reason,'budget');
+  assert.equal((await browse('q=rice')).total,1);
+});
+
+test('default changes invalidate consent, allow arbitrary paise and retain lower order ceilings',async t=>{
+  const {user}=await setup(t);
+  const call=await user({budget:300});
+  await call(items,{...add('a',2),constraints:{max_total:375.25}});
+  const before=yes((await call(pre,{})).confirmation_id);
+  for(const budget of [0,-1,10.001,'600',null])await call('/profile',{budget},400);
+  await call('/profile',{budget:600});
+  await call(place,before,409);
+  const cart=await call(items,add('b'));
+  assert.equal(cart.total,350);
+  assert.equal(cart.budget,375.25);
+  assert.equal(cart.profile_budget,600);
+  await call(items,add(),409);
+  const next=yes((await call(pre,{})).confirmation_id);
+  await call('/profile',{budget:190.25});
+  await call(place,next,409);
+  await call(pre,{},409);
+  assert.equal((await call('/cart/dishes')).reason,'blocked');
+  await call(items,add('a',0));
+  assert.equal((await call('/cart')).total,150);
+  await call('/profile',{budget:2711.56});
+  assert.equal((await call('/cart')).budget,375.25);
+  await call(items,add('b',0));
+  assert.equal((await call('/cart')).budget,2711.56);
+});

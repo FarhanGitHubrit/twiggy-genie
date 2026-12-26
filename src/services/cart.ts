@@ -8,11 +8,11 @@ export const editSchema = z.strictObject({
   replace_id:id.optional(), constraints:limits.optional()
 }).refine(e=>!(e.replace_id && (e.quantity===0 || e.replace_id===e.dish_id)));
 
-export function summary(ctx: Context) {
+export function summary(ctx: Context, applyRules?:(saved:Limits)=>Limits) {
   const {db,user} = ctx;
   const cart = db.prepare('SELECT version,limits_json FROM carts WHERE user_id=?').get(user);
   const constraints: Limits = JSON.parse(String(cart?.limits_json ?? '{}'));
-  return summarize(ctx,cartRows(ctx),Number(cart?.version??0),constraints);
+  return summarize(ctx,cartRows(ctx),Number(cart?.version??0),applyRules?applyRules(constraints):constraints);
 }
 
 export function summarize(ctx:Context,rows:ReturnType<typeof cartRows>,version:number,constraints:Limits) {

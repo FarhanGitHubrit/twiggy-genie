@@ -107,6 +107,7 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
     && !/\b(?:cancel|track|status|where)\b/i.test(message);
   if (usual || /^(?:suggest a meal for now|what should I eat(?: now)?|suggest (?:something|food) (?:right )?now)[?.!]?$/i.test(message)) {
     const choice=await suggest(message,clock(),usual?history:undefined,call,cart,rules,city);
+    if(choice.id)send({type:'suggestion',dish_id:choice.id,name:choice.name});
     state.suggestion=choice.id;
     state.choices=choice.id?[choice.id]:[];
     return ask(choice.text);
