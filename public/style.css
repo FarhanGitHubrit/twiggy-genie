@@ -330,6 +330,7 @@ body>.addToast,#approval>.addToast,#catalog>.addToast{position:fixed;z-index:5;l
 #navigation h3{margin:18px 12px 4px;font-size:14px;color:var(--soft)}
 #recentChats{min-width:0}
 #recentChats button{display:block;width:100%;overflow-wrap:anywhere;line-height:1.4}
+#recentChats button span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #recentChats small{display:block;font-size:12px;color:var(--soft);margin-top:5px}
 #archive{width:min(94vw,660px);overflow-wrap:anywhere}
 #closeArchive{float:right}

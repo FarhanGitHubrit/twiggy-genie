@@ -119,6 +119,9 @@ test('suggestion presentation uses only known dish data and retains requested or
   assert.equal(render('**Rice** (Dish ID: D0123)'),'Rice · ₹210.25 · 24 min');
   assert.equal(render('D0123 · ₹210.25 · 24 min'),'Rice · ₹210.25 · 24 min');
   assert.equal(render('D0999'),'D0999');
+  dishes.set('D0456',{...dish});
+  assert.equal(render('**Rice** (ID: `D0123`) · peanut-free'),'Rice · no listed peanut allergen · ₹210.25 · 24 min');
+  assert.match(render('Rice D0123 or Rice D0456'),/D0123.*D0456/);
   assert.match(render('Rice (D0123)',true),/D0123/);
   dish.ambiguous=true;
   assert.match(render('Rice (D0123)'),/D0123/);

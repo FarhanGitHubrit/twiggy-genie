@@ -723,3 +723,59 @@ test('Hinglish categories use eligible catalog names, keep specific keywords and
   assert.equal(count(),0);
   assert.equal(last(result,'cart').cart.items.length,0);
 });
+
+test('one transient retry resumes a read-only model round without replaying tools or messages',async t=>{
+  const {a,queue,calls,db,count}=await fixture(t);
+  const outage=Object.assign(new Error(fakeAddress),{status:503});
+  queue.push([search],outage,[{text:'Rice options'}]);
+  const result=await a.chat('Find rice');
+  assert.equal(answer(result),'Rice options');
+  assert.equal(calls.length,3);
+  assert.equal(calls[1],calls[2]);
+  assert.deepEqual(events(result,'tool_start').map(e=>e.name),['view_cart','search_restaurants']);
+  assert.equal(events(result,'model_retry').length,1);
+  assert.equal(db.prepare('SELECT count(*) n FROM chat_messages').get()!.n,2);
+  assert.equal(count(),0);
+});
+
+test('quota, unknown errors and write requests do not retry and same-chat recovery is safe',async t=>{
+  const {a,queue,calls,db,count}=await fixture(t);
+  for(const [message,status,code] of [
+    ['Find rice',429,'QUOTA'],['Find rice',undefined,'CHAT_ERROR'],['Add rice',503,'MODEL_UNAVAILABLE']
+  ] as const){
+    queue.push(Object.assign(new Error(fakeAddress),{status}));
+    const result=await a.chat(message);
+    assert.equal(last(result,'error').code,code);
+    assert.equal(events(result,'model_retry').length,0);
+  }
+  queue.push([{text:'Try rice'}]);
+  assert.equal(answer(await a.chat('Show rice')),'Try rice');
+  assert.equal(calls.length,4);
+  const stored=db.prepare("SELECT body FROM chat_messages WHERE role='assistant' ORDER BY id").all();
+  assert.equal(stored.length,4);
+  assert.match(String(stored[0].body),/quota/);
+  assert.match(String(stored[2].body),/HTTP 503/);
+  assert.ok(!JSON.stringify(stored).includes(fakeAddress));
+  assert.equal(count(),0);
+});
+
+test('partial model output and cancellation during backoff stop recovery',async()=>{
+  const {modelParts}=await import('../src/agent/model.ts');
+  for(const partial of [true,false]){
+    const controller=new AbortController();
+    let attempts=0,retries=0;
+    const model:Model=async function*(){
+      attempts++;
+      if(partial)yield {text:'One'};
+      throw Object.assign(new Error('sensitive'),{status:502});
+    };
+    await assert.rejects(async()=>{
+      for await(const part of modelParts(model,[],[],controller.signal,()=>{
+        retries++;
+        controller.abort();
+      }))assert.equal(part.text,'One');
+    },partial?/Gemini/:/abort/i);
+    assert.equal(attempts,1);
+    assert.equal(retries,partial?0:1);
+  }
+});

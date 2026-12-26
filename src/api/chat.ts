@@ -1,4 +1,4 @@
-import { record } from '../services/history.ts';
+import { archive, chatTitle, record } from '../services/history.ts';
 import { randomInt, randomUUID } from 'node:crypto';
 import type { RequestHandler } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
@@ -28,7 +28,8 @@ export function chat(db:DatabaseSync,clock:()=>number,model:Model,sessions:Map<s
       if(!req.params.id){
         const offset=z.coerce.number().int().nonnegative().default(0).parse(req.query.offset);
         return res.json(db.prepare(`SELECT id,title,updated_at FROM conversations
-          WHERE user_id=? ORDER BY updated_at DESC,id DESC LIMIT 30 OFFSET ?`).all(user,offset));
+          WHERE user_id=? ORDER BY updated_at DESC,id DESC LIMIT 30 OFFSET ?`).all(user,offset)
+          .map(row=>({...row,title:chatTitle(String(row.title))})));
       }
       const id=z.uuid().parse(req.params.id);
       if(!db.prepare('SELECT 1 FROM conversations WHERE user_id=? AND id=?').get(user,id))
@@ -45,8 +46,7 @@ export function chat(db:DatabaseSync,clock:()=>number,model:Model,sessions:Map<s
         sessions.delete(key);
         return res.json({ok:true});
       }
-      return res.json(db.prepare(`SELECT role,body FROM chat_messages
-        WHERE user_id=? AND conversation_id=? ORDER BY id`).all(user,id));
+      return res.json(archive(db,user,id));
     }
     if(req.path==='/api/chat/reset'){
       const {conversation_id}=input.pick({conversation_id:true}).parse(req.body);
@@ -125,7 +125,9 @@ export function chat(db:DatabaseSync,clock:()=>number,model:Model,sessions:Map<s
       const reason=error instanceof Rejected ? error :
         signal.aborted ? new Rejected('TIMEOUT','The chat time limit was reached. Check your cart or track by order number before retrying.') :
         !bridge ? new Rejected('MCP_CONNECT','Cannot connect to the ordering service. Sign in again or check the MCP endpoint.') :
-        new Rejected('CHAT_ERROR','Chat could not finish this turn. Check your cart or track by order number before repeating an action.');
+        new Rejected('CHAT_ERROR','Chat could not finish this turn. Check your cart or track by order number before repeating an action. You can continue here or browse dishes.');
+      // Preserve the sanitized outcome even if a partial stream was interrupted.
+      transcript=reason.message;
       send({type:'error',code:reason.code,message:reason.message});
     } finally {
       await bridge?.close().catch(()=>{});

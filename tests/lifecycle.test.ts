@@ -377,3 +377,30 @@ test('private prompts are excluded and recent conversations are bounded and iner
   assert.equal(recent[0].title,'Previous 32');
   assert.deepEqual(await u.request('orders'),[]);
 });
+
+test('chat titles summarize the first prompt and old rows retain their text',async t=>{
+  const {sign,db}=await fixture(t);
+  const u=await sign();
+  const message='Find me a vegetarian snack under ₹200, no peanuts';
+  await u.chat(message);
+  const [entry]=await u.request('chat/history');
+  assert.equal(entry.title,'Vegetarian snacks under ₹200');
+  db.prepare('UPDATE conversations SET title=?').run(message);
+  await u.chat('budget 200');
+  assert.equal((await u.request('chat/history'))[0].title,entry.title);
+  assert.equal((await u.request('chat/history/'+entry.id))[0].body,message);
+});
+
+test('budget rejection is archived as the assistant outcome with cart unchanged',async t=>{
+  const {sign}=await fixture(t);
+  const u=await sign();
+  await u.choose(300);
+  await u.add();
+  const before=await u.cart();
+  await u.chat('Make it two');
+  const [entry]=await u.request('chat/history');
+  const rows=await u.request('chat/history/'+entry.id);
+  assert.equal(rows[1].role,'assistant');
+  assert.match(rows[1].body,/440.00.*220.00.*80.00/);
+  assert.deepEqual(await u.cart(),before);
+});

@@ -536,7 +536,16 @@ function bubble(text,cls='bubble'){
   return el;
 }
 // Only the browser presentation changes. Keep the original streamed text and tool IDs intact.
+const wantsIds=message=>/\b(?:ids?|identifiers?|dish[ _]?codes?|D\d{4,})\b/i.test(message);
+function rememberDishes(dishes,items){
+  for(const dish of items)dishes.set(dish.dish_id.toUpperCase(),dish);
+}
 function displayLine(line,dishes,showIds){
+  line=line.replace(/\x60+([^\x60]+)\x60+/g,'$1')
+    .replace(/^\s*#{1,6}\s+/,'')
+    .replace(/__(.+?)__/g,'**$1**')
+    .replace(/\*\*((?:dish[ _]?)?id\s*:?\s*(?:D\d{4,})?)\*\*/gi,'$1')
+    .replace(/\b(?:guaranteed\s+)?(?:peanut[- ]free|without peanuts?|no peanuts?|free (?:of|from) peanuts?|safe for (?:people with )?peanut allergies)\b/gi,'no listed peanut allergen');
   if(!dishes.size)return line;
   const found=new Set();
   const plain=line.replaceAll('*','').toLowerCase();
@@ -552,8 +561,8 @@ function displayLine(line,dishes,showIds){
     .trimEnd();
   if(found.size===1){
     const [dish]=found;
-    if(!/₹|\b(?:INR|Rs)\b/i.test(line))result+=' · '+money(dish.price);
-    if(!/\b\d+\s*(?:min(?:ute)?s?|hr?s?)\b/i.test(line))result+=' · '+dish.eta_minutes+' min';
+    if(dish.price!=null && !/₹|\b(?:INR|Rs)\b/i.test(line))result+=' · '+money(dish.price);
+    if(dish.eta_minutes!=null && !/\b\d+\s*(?:min(?:ute)?s?|hr?s?)\b/i.test(line))result+=' · '+dish.eta_minutes+' min';
   }
   return result;
 }
@@ -561,9 +570,20 @@ function displayLine(line,dishes,showIds){
 // A small allowlist, never HTML. Even text inside bold and list items stays inert.
 function highlight(el,source=el.textContent,dishes=new Map(),showIds=false){
   el.replaceChildren();
+  // Only options actually presented together need disambiguation.
+  const referenced=new Map(),names=new Set();
+  for(const id of new Set(source.toUpperCase().match(/\bD\d{4,}\b/g))){
+    const dish=dishes.get(id);
+    if(!dish)continue;
+    if(names.has(dish.name)){
+      for(const other of referenced.values())if(other.name===dish.name)other.ambiguous=true;
+      referenced.set(id,{...dish,ambiguous:true});
+    }else referenced.set(id,{...dish});
+    names.add(dish.name);
+  }
   let list,kind,previousText=false;
   for(const raw of source.split(/\r?\n/)){
-    const line=displayLine(raw,dishes,showIds);
+    const line=displayLine(raw,referenced,showIds);
     const marker=line.match(/^\s*(?:[-*+]|(\d{1,6})[.)])\s+(.+)$/);
     let parent=el;
     if(marker){
@@ -701,7 +721,7 @@ async function send(message,refresh=false){
   const dishes=new Map();
   const confirmed=[];
   let edited=false,failed=false;
-  const showIds=/\b(?:ids?|identifiers?|dish[ _]?codes?|D\d{4,})\b/i.test(message);
+  const showIds=wantsIds(message);
   let source='';
   const replies=[];
   function event(e){
@@ -712,12 +732,9 @@ async function send(message,refresh=false){
       highlight(text,source,dishes,showIds);
       $('progress').textContent='Receiving reply…';
     }else if(e.type==='display_dishes'){
-      for(const dish of e.dishes){
-        for(const other of dishes.values()){
-          if(other.name===dish.name && other.dish_id!==dish.dish_id)other.ambiguous=dish.ambiguous=true;
-        }
-        dishes.set(dish.dish_id.toUpperCase(),dish);
-      }
+      rememberDishes(dishes,e.dishes);
+    }else if(e.type==='model_retry'){
+      $('progress').textContent='Gemini temporarily unavailable (HTTP '+e.status+'). Retrying this search once in 8 seconds…';
     }else if(e.type==='tool_start'){
       text=undefined;
       if(!trace){
@@ -1035,8 +1052,11 @@ async function loadChats(offset=0){
     panel.replaceChildren();
     if(offset)action(panel,'Newer chats',()=>loadChats(offset-30));
     for(const entry of rows){
-      const button=action(panel,entry.title,()=>readChat(entry));
-      node(button,'small',new Date(entry.updated_at).toLocaleString());
+      const date=new Date(entry.updated_at);
+      const button=action(panel,'',()=>readChat(entry),entry.title+' · '+date.toLocaleString());
+      button.title=entry.title;
+      node(button,'span',entry.title);
+      node(button,'small',date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}));
     }
     if(rows.length===30)action(panel,'Older chats',()=>loadChats(offset+30));
   }catch{if(revision===listing)panel.textContent='Chat history unavailable';}
@@ -1049,7 +1069,17 @@ async function readChat(entry){
     const messages=await api(path);
     $('archiveTitle').textContent=entry.title;
     log.replaceChildren();
-    for(const {role,body} of messages)node(log,'p',body,role==='user'?'bubble me':'bubble');
+    let showIds=false;
+    for(const {role,body,dishes=[]} of messages){
+      if(role==='user'){
+        showIds=wantsIds(body);
+        node(log,'p',body,'bubble me');
+      }else{
+        const known=new Map();
+        rememberDishes(known,dishes);
+        highlight(node(log,'div','','bubble'),body,known,showIds);
+      }
+    }
     dialog.showModal();
     dialog.scrollTop=0;
     $('deleteChat').onclick=async()=>{

@@ -172,11 +172,16 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
   const seen=new Set([...(state.choices??[]),...cart.items.map(i=>i.dish.id)]);
   const readOnly=searchOnly(message);
   const functions=readOnly?bridge.functions.filter(f=>['search_restaurants','get_menu','view_cart','track_order'].includes(f.name)):bridge.functions;
+  let retry=readOnly && reply===undefined && !prior && !/\b(?:checkout|check out|confirm|consent|preview|cancel|review)\b/i.test(message);
+  const retrying=(status:number)=>{
+    retry=false;
+    send({type:'model_retry',status});
+  };
   let count=0;
   for (let round=0;round<6;round++) {
     signal.throwIfAborted();
     const parts:Part[]=[];
-    for await (const part of modelParts(model,contents,functions,signal)) {
+    for await (const part of modelParts(model,contents,functions,signal,retry?retrying:undefined)) {
       signal.throwIfAborted();
       parts.push(part);
       if (part.text && !part.thought) {

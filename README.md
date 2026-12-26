@@ -458,7 +458,11 @@ These are the current browser workflows. The earlier phase sections record behav
 
 Search for a snack, breakfast, dessert, lunch or dinner. Try “nashta dikhao” or “kuch meetha dikhao”. The catalog has no explicit meal labels, so these suggestions use dish-name rules and can miss unfamiliar names. An alternative is labeled separately when a category has no eligible result. A search on a populated cart leaves the cart intact.
 
-**Recent chats** lists saved conversations by time, 30 at a time. Open a conversation for a read-only transcript or delete it. New chat starts a separate transcript on the first accepted message. Refresh and signing back in retain saved chats. Tool activity and approval controls appear only in live chat. Keep credentials and contact details out of messages.
+**Recent chats** lists saved conversations by time, 30 at a time. Titles come from the first message and use no extra Gemini call. Hover over a shortened title or open the conversation to see the full title. New chat starts a separate transcript on the first accepted message. Refresh and signing back in retain saved chats. You can read or delete a transcript. Tool activity and approval controls appear only in live chat. Keep credentials and contact details out of messages.
+
+Live and archived suggestions share the same list and emphasis formatting. Ask for dish IDs to see them. The assistant also keeps IDs when two displayed dishes share a name. “No listed peanut allergen” describes the catalog entry only.
+
+If a read-only search hits a recognized temporary server failure before the model round returns output, the app waits eight seconds and retries that round once. Quota errors require waiting. You can continue in the same chat or browse dishes. Check your cart or track your order before repeating any action.
 
 A completed personal or host group order opens a receipt with **Track order** and **Continue chatting**. The card honors reduced motion. Refresh and tracking updates leave it closed.
 
