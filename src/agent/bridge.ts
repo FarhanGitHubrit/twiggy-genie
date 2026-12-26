@@ -12,6 +12,7 @@ const schemas={
 export type Tool=keyof typeof schemas;
 export type Cart=z.output<typeof s.cart>;
 export type Emit=(event:Record<string,unknown>)=>void;
+export const invalidFilters='I could not validate the search filters. Please restate the dish or cuisine and your limits.';
 export class Rejected extends Error {
   code:string;
   constructor(code:string,message:string){super(message);this.code=code;}
@@ -37,7 +38,9 @@ export async function connect(url:URL,authorization:string,signal:AbortSignal,em
     });
     async function call<K extends Tool>(name:K,args:Record<string,unknown>={}):Promise<z.output<typeof schemas[K]>> {
       signal.throwIfAborted();
-      if (!checks.get(name)?.(args).valid) throw new Rejected('VALIDATION',name==='track_order'?'Use a positive whole order number.':'Check the requested items and quantities.');
+      const searching=name==='search_restaurants'||name==='get_menu';
+      if (!checks.get(name)?.(args).valid) throw new Rejected('VALIDATION',
+        searching?invalidFilters:name==='track_order'?'Use a positive whole order number.':'Check the requested items and quantities.');
       emit({type:'tool_start',name});
       const response=CallToolResultSchema.parse(await client.callTool({name,arguments:args},undefined,{signal,timeout:8000})
         .catch((error:unknown)=>{
@@ -51,7 +54,7 @@ export async function connect(url:URL,authorization:string,signal:AbortSignal,em
       if (response.isError || body?.ok!==true) {
         const {error}=s.failure.parse(body);
         emit({type:'tool_result',name,ok:false,summary:error.code});
-        throw new Rejected(error.code,error.message);
+        throw new Rejected(error.code,searching&&error.code==='VALIDATION'?invalidFilters:error.message);
       }
       const data=schemas[name].parse(body.data);
       const summary='restaurants' in data ? data.total+' restaurants' :

@@ -638,3 +638,61 @@ test('reset invalidates only the selected chat, preserving cart, another approva
   assert.equal(last(await a.chat('yes'),'cart').cart.items.length,0);
   assert.equal(count(),1);
 });
+
+const snackRequest='Find me a vegetarian snack under ₹200, no peanuts.';
+
+test('nested Gemini filters reach strict MCP as flat filters, with price distinct from servings',async t=>{
+  const {db,user,queue,calls,count}=await fixture(t);
+  seed(db);
+  const customer=await user('veg',['peanut'],600,'Bengaluru');
+  assert.equal(servings(snackRequest),undefined);
+  assert.deepEqual(stated(snackRequest),{max_total:199.99,diet:'veg',allergens:['peanut']});
+  const args={city:'Bengaluru',diet:'veg',max_price:199.99,constraints:{allergens:['peanut'],max_total:200}};
+  queue.push([fn('search_restaurants',args)],[{text:'Here are your options.'}]);
+  const result=await customer.chat(snackRequest);
+  assert.equal(events(result,'error').length,0);
+  assert.deepEqual(events(result,'tool_start').map(e=>e.name),['view_cart','search_restaurants']);
+  const history=JSON.parse(calls[1]);
+  assert.deepEqual(history.at(-2).parts[0].functionCall.args,args);
+  const options=history.at(-1).parts[0].functionResponse.response.output.options;
+  const dishes=options.flatMap((r:Event)=>r.dishes);
+  assert.ok(dishes.length>0);
+  assert.ok(dishes.every((d:Event)=>d.price<200 && d.veg_type==='veg' && !d.allergens.includes('peanut')));
+  queue.push([fn('search_restaurants',{...args,q:'snack'})]);
+  const alternate=await customer.chat(snackRequest);
+  assert.match(answer(alternate),/No match.*literally.*instead/);
+  assert.deepEqual(events(alternate,'tool_result').map(e=>e.summary),['0 cart lines','0 restaurants','9 restaurants']);
+  assert.equal(last(alternate,'cart').cart.items.length,0);
+  assert.equal(count(),0);
+});
+
+test('catalog filter validation stays strict and never reports a quantity error',async t=>{
+  const {a,queue,calls}=await fixture(t);
+  for(const args of [{constraints:{unsafe:true}},{constraints:{allergens:['unknown']}},{extra:'unsupported'}]){
+    queue.push([fn('search_restaurants',args)]);
+    const error=last(await a.chat(snackRequest),'error');
+    assert.equal(error.code,'VALIDATION');
+    assert.match(error.message,/search filters/);
+  }
+  queue.push([fn('search_restaurants',{diet:'nonveg',allergens:['dairy'],constraints:{max_price:110,allergens:['egg']}})],
+    [{text:'Options.'}]);
+  await a.chat(snackRequest);
+  const options=JSON.parse(calls.at(-1)!).at(-1).parts[0].functionResponse.response.output.options;
+  assert.ok(options.length);
+  assert.ok(options.flatMap((r:Event)=>r.dishes).every((d:Event)=>d.price<=110 && d.veg_type==='veg'));
+});
+
+test('search-only turns reject unsolicited edits and previews even for known eligible IDs',async t=>{
+  const {a,queue,count,db}=await fixture(t);
+  queue.push([search],[add('safe',200)]);
+  const result=await a.chat(snackRequest);
+  assert.deepEqual(events(result,'tool_start').map(e=>e.name),['view_cart','search_restaurants']);
+  for(const call of [add(),fn('preview_order')]){
+    queue.push([call]);
+    const next=await a.chat('Show me rice options');
+    assert.deepEqual(events(next,'tool_start').map(e=>e.name),['view_cart']);
+    assert.equal(events(next,'confirmation').length,0);
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM cart_items').get()!.n,0);
+  assert.equal(count(),0);
+});

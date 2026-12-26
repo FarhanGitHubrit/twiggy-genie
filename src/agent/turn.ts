@@ -2,7 +2,8 @@ import type { preferences } from '../services/preferences.ts';
 import { suggest } from './suggestions.ts';
 import type { Content, Part } from '@google/genai';
 import { modelParts, type Model } from './model.ts';
-import { Rejected, type Bridge, type Cart, type Emit } from './bridge.ts';
+import { limits } from '../services/catalog.ts';
+import { invalidFilters, Rejected, type Bridge, type Cart, type Emit } from './bridge.ts';
 import { affirmative, decline, dietConflict, catalogKeywords, combine, groundedCity, label, safeCart, servings, stated, type Rules } from './guards.ts';
 
 type Pending={version:number;total:number;expires:number;id:string;ack?:string;turn:number};
@@ -11,6 +12,25 @@ export type Conversation={
 };
 const money=(n:number)=>'₹'+n.toFixed(2);
 const allowed=['search_restaurants','get_menu','view_cart','add_to_cart','preview_order','track_order','cancel_order'];
+
+// Gemini sometimes uses add_to_cart's constraints wrapper in a catalog call.
+// Accept only the existing limits vocabulary. Never forward the wrapper to MCP.
+function searchFilters(args:Record<string,unknown>,rules:Rules,message:string,city:string){
+  const {constraints,...flat}=args;
+  const nested=limits.safeParse(constraints===undefined?{}:constraints);
+  const top=limits.safeParse(Object.fromEntries(Object.entries(flat).filter(([k])=>Object.hasOwn(limits.shape,k))));
+  if(!nested.success||!top.success)throw new Rejected('VALIDATION',invalidFilters);
+  const filters=combine(rules,combine(top.data,nested.data));
+  if(filters.city)Object.assign(filters,groundedCity(filters.city,message,city));
+  const {max_total,...hard}=filters;
+  const {max_total:ignored,...search}=flat;
+  return {max_total,query:{...catalogKeywords(search,hard,message),...hard}};
+}
+
+function searchOnly(message:string){
+  return /\b(?:find|search|browse|show|suggest|recommend|list|look up|dikhao)\b/i.test(message) &&
+    !/\b(?:add|buy|order|place|remove|swap|replace)\b/i.test(message.replace(/\b(?:do not|don't|never|no)\s+(?:add|order|buy)\b/gi,''));
+}
 
 export async function turn(state:Conversation,message:string,reply:number|undefined,bridge:Bridge,
   model:Model,signal:AbortSignal,clock:()=>number,send:Emit,city:string,diet:string,history:()=>ReturnType<typeof preferences>) {
@@ -132,11 +152,13 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
     {text:message}
   ]}];
   const seen=new Set([...(state.choices??[]),...cart.items.map(i=>i.dish.id)]);
+  const readOnly=searchOnly(message);
+  const functions=readOnly?bridge.functions.filter(f=>['search_restaurants','get_menu','view_cart','track_order'].includes(f.name)):bridge.functions;
   let count=0;
   for (let round=0;round<6;round++) {
     signal.throwIfAborted();
     const parts:Part[]=[];
-    for await (const part of modelParts(model,contents,bridge.functions,signal)) {
+    for await (const part of modelParts(model,contents,functions,signal)) {
       signal.throwIfAborted();
       parts.push(part);
       if (part.text && !part.thought) {
@@ -156,31 +178,34 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
     count+=calls.length;
     if (count>10 || calls.some(fc=>!allowed.includes(fc.name??'') || fc.partialArgs || fc.willContinue))
       throw new Rejected('BLOCKED','I cannot perform that action. No order was placed.');
+    if(readOnly && calls.some(fc=>['add_to_cart','preview_order','cancel_order'].includes(fc.name!)))
+      return ask('I kept your search read-only. Which dish would you like to see?');
     let edited=false;
     const changes=new Set<string>();
     for (const fc of calls) {
       const name=fc.name??'', args=fc.args??{};
       let output:unknown;
       if (name==='search_restaurants' || name==='get_menu') {
-        const {max_total,...hard}=rules;
+        const {max_total,query:filters}=searchFilters(args,rules,message,city);
         const unitBudget=Math.floor(Math.round(Math.min(cart.budget,max_total??Infinity)*100)/(portions??1))/100;
-        if (!unitBudget) return ask('The quantity exceeds your budget. What quantity would you prefer?');
-        const query={...catalogKeywords(args,hard,message),...groundedCity(args.city,message,city),...hard,max_price:Math.min(unitBudget,
-          hard.max_price??Infinity,typeof args.max_price==='number'?args.max_price:Infinity)};
+        if (unitBudget<=0) return ask('No dishes fit that budget. What limit would you prefer?');
+        const query={...filters,max_price:Math.min(unitBudget,filters.max_price??Infinity)};
         const data=await call(name,query);
         if (!data.total && calls.length===1) {
           if ('orderable' in data && !data.orderable)
             return ask('That restaurant is closed. Should I check another open restaurant?');
           if (args.q || args.name || args.cuisine || name==='get_menu') {
             const {q,name:restaurantName,cuisine,restaurant_id,page,...other}=query as Record<string,unknown>;
-            const alternatives=await call('search_restaurants',{...other,limit:1});
-            const option=alternatives.restaurants[0]?.dishes[0];
+            const alternatives=await call('search_restaurants',{...other,limit:100});
+            const option=alternatives.restaurants.flatMap(r=>r.dishes).sort((a,b)=>a.price_paise-b.price_paise)[0];
             if (option) {
               send({type:'display_dishes',dishes:[{dish_id:option.id,name:label(option.name),
                 price:option.price,eta_minutes:option.eta_minutes}]});
               state.suggestion=option.id;
               state.choices=[option.id];
-              return ask('No match for that selection within your limits. Would you like '+label(option.name)+
+              return ask('No match for that selection among available listings within your filters. '+
+                (q?'Search checks dish names, restaurant names and cuisines literally. ':'')+
+                'Would you like '+label(option.name)+
                 ' ('+option.id+') for '+money(option.price)+' in '+option.eta_minutes+' minutes instead?');
             }
           }
