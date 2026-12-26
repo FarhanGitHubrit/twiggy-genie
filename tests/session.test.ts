@@ -181,3 +181,23 @@ test('configured HTTPS origin requires matching origin and sets Secure cookie',a
     else process.env.MCP_PUBLIC_ORIGIN=old;
   }
 });
+
+test('browser coordinates require the selected catalog city and both location changes retire previews',async t=>{
+  const {request,signup,trusted}=await fixture(t);
+  const {cookie}=await signup();
+  const dish=(await (await request('/api/restaurants',cookie)).json()).restaurants[0].dishes[0];
+  await request('/api/cart/items',cookie,{dish_id:dish.id,quantity:1});
+  const patch=(data:object)=>request('/api/profile',cookie,data,trusted,'PATCH');
+  const point={lat:12.98,lng:77.57};
+  assert.equal((await patch({...point,city:'Pune'})).status,422);
+  assert.equal((await (await request('/api/profile',cookie)).json()).city,'Bengaluru');
+  for(const change of [point,{lat:null,lng:null}]){
+    const {confirmation_id}=await (await request('/api/orders/preview',cookie,{})).json();
+    assert.ok(confirmation_id);
+    assert.equal((await patch(change)).status,200);
+    assert.equal((await request('/api/orders/place',cookie,{confirmed:true,confirmation_id})).status,409);
+  }
+  const reset={conversation_id:randomUUID()};
+  assert.equal((await request('/api/chat/reset',cookie,reset,{})).status,403);
+  assert.equal((await request('/api/chat/reset',cookie,reset)).status,200);
+});

@@ -37,6 +37,28 @@ export function groundedCity(value:unknown,message:string,profileCity:string) {
   return {city:words.includes(parsed.data.toLowerCase())?parsed.data:profileCity};
 }
 
+// Only affirmative requests for a food category conflict with a saved diet.
+export function dietConflict(message:string,diet:string){
+  if(diet==='nonveg')return;
+  const text=normalize(message).replace(/नॉन/g,'non').replace(/मांसाहारी/g,'nonveg')
+    .replace(/[’]/g,"'").replace(/\b(?:do not|don't)\s+(?:want|include|add|show)\b/g,'avoid')
+    .replace(/\bnon[\s‐‑–-]*veg(?:etarian)?\b/g,'nonveg')
+    .replace(/\b(?:plant[ -]based|mock|vegan|meatless|vegetarian|veg)\s+(?:chicken|meat|fish|mutton)\b/g,'');
+  const foods=/\b(nonveg|meat|chicken|fish|seafood|mutton|lamb|pork|beef|prawns?|shrimp|eggs?|omelet(?:te)?s?|eggetarian|non[- ]?jain)\b/g;
+  for(const match of text.matchAll(foods)){
+    const before=text.slice(0,match.index).split(/[;.!?]|\b(?:but|instead)\b/).at(-1)!;
+    const after=text.slice(match.index+match[0].length);
+    if(/\b(no|not|without|avoid|except|exclude|allergic to|don't|do not|never|skip|minus|mat|nahi)\b/.test(before) ||
+       /^(?:[- ]free\b|\s+(?:nahi[n]?|mat|free)\b)/.test(after))continue;
+    const food=match[0];
+    if(food.includes('jain') && diet!=='jain')continue;
+    if(diet==='eggetarian' && /^(egg|ome)/.test(food))continue;
+    const saved=diet==='veg'?'Vegetarian':diet==='jain'?'Jain':'Eggetarian';
+    const category=food==='nonveg'?'non-vegetarian food':food==='eggetarian'?'egg dishes':food;
+    return 'No match for '+category+' with your saved '+saved+' diet. To change it, open Profile, choose a diet and save it manually. Your cart is unchanged.';
+  }
+}
+
 // Never forward stored contact details or credentials supplied in place of a food request.
 export function privateInput(text:string,address?:string|null) {
   const flat=(s:string)=>s.toLowerCase().replace(/\s+/g,'');
@@ -75,7 +97,8 @@ export function stated(text:string):Rules {
   if (time) rules.max_eta=Number(time[1]);
   if (/\b(?:mild|spicy nahin?)\b/.test(q)) rules.max_spice=2;
   else if (/\bspicy\b/.test(q) && !/\b(?:not|less|non|mild)[ -]spicy\b/.test(q)) rules.min_spice=3;
-  if (/\bjain\b/.test(q)) rules.diet='jain';
+  if (/\bjain\b/.test(q) && !/\bnon[- ]?jain\b/.test(q)) rules.diet='jain';
+  else if (/\b(?:no|without|avoid|exclude)\s+non[ -]?veg(?:etarian)?\b/.test(q)) rules.diet='veg';
   else if (/\b(?:veg|vegetarian)\b/.test(q) && !/\bnon[ -]?veg/.test(q)) rules.diet='veg';
   else if (/\beggetarian\b/.test(q)) rules.diet='eggetarian';
   const names='tree[ _-]?nuts?|groundnuts?|peanuts?|nuts?|dairy|milk|lactose|eggs?|gluten|wheat|soy(?:a|beans?)?|shellfish|prawns?|shrimp|cashews?|almonds?|walnuts?';

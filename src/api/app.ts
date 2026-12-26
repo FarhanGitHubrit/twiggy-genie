@@ -115,12 +115,21 @@ export function createApp(db: DatabaseSync, clock:()=>number = Date.now, model:M
       const expected=req.get('If-Match');
       if(expected!==undefined && expected!==revision(res,readProfile(db,res.locals.user)))
         throw new CommerceError('Settings changed. Cancel and reopen Profile to review the latest values.',412);
+      // Device fixes in Profile are checked only at Save. No address geocoding.
+      if(req.get('X-Twiggy-Client')==='browser' && changes.lat!=null && changes.lng!=null){
+        const city=changes.city??readProfile(db,res.locals.user).city;
+        const nearest=db.prepare(`SELECT city FROM restaurants GROUP BY city
+          ORDER BY (avg(lat)-?)*(avg(lat)-?)+(avg(lng)-?)*(avg(lng)-?) LIMIT 1`)
+          .get(changes.lat,changes.lat,changes.lng,changes.lng);
+        if(nearest?.city!==city)
+          throw new CommerceError('Location appears closer to another catalog city. Check the selected city or choose Use city only.',422);
+      }
       return updateProfile(db,res.locals.user,changes);
     }));
   });
 
   const conversations=new Map<string,Conversation>();
-  app.post('/api/chat',chat(db,clock,model,conversations));
+  app.post(['/api/chat','/api/chat/reset'],chat(db,clock,model,conversations));
   app.use('/api/groups',groups(db,clock));
   app.get('/api/orders/:id/events',liveOrders(db,clock));
   app.use('/api',commerce(db,clock,conversations));

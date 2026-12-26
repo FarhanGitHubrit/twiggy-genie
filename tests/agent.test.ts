@@ -1,4 +1,4 @@
-﻿import { test, type TestContext } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
@@ -7,7 +7,7 @@ import { seed } from '../src/database/seed.ts';
 import { openDatabase } from '../src/database/db.ts';
 import { createApp } from '../src/api/app.ts';
 import type { Model } from '../src/agent/model.ts';
-import {catalogKeywords,servings,stated} from '../src/agent/guards.ts';
+import {catalogKeywords,dietConflict,servings,stated} from '../src/agent/guards.ts';
 
 type Event=Record<string,any>;
 const events=(rows:Event[],kind:string)=>rows.filter(e=>e.type===kind);
@@ -595,4 +595,46 @@ test('a shortcut exposes an eligible dish without placing and its chat limit sur
   assert.equal(events(await a.chat('yes'),'confirmation').length,0);
   assert.equal(count(),0);
   assert.equal(calls.length,0);
+});
+
+test('negations and compatible requests are not diet conflicts',()=>{
+  for(const request of ['no non-veg','no chicken, fish or meat','I don’t want non-veg','without egg','no chicken or meat','egg-free rice','non veg nahi','mock chicken'])
+    assert.equal(dietConflict(request,'veg'),undefined);
+  assert.equal(stated('no non-veg').diet,'veg');
+  assert.equal(dietConflict('omelette','eggetarian'),undefined);
+  assert.equal(dietConflict('veg food','nonveg'),undefined);
+});
+
+test('explicit diet conflicts explain manual profile changes and offer only checked alternatives',async t=>{
+  const {a,user,calls,count}=await fixture(t);
+  for(const [customer,request,diet] of [
+    [a,'get non-veg dinner','Vegetarian'],[a,'egg curry','Vegetarian'],
+    [await user('eggetarian'),'chicken rice','Eggetarian'],[await user('jain'),'non vegetarian food','Jain']
+  ] as const){
+    const result=await customer.chat(request);
+    assert.match(answer(result),new RegExp(diet+' diet.*Profile.*save'));
+    assert.equal(last(result,'cart').cart.items.length,0);
+    assert.equal(events(result,'confirmation').length,0);
+    assert.notEqual(last(result,'suggestion')?.dish_id,'meat');
+  }
+  assert.equal(calls.length,0);
+  assert.equal(count(),0);
+});
+
+test('reset invalidates only the selected chat, preserving cart, another approval and account',async t=>{
+  const {a,count,db}=await fixture(t);
+  await a.write('cart/items',{dish_id:'safe',quantity:1});
+  const other=randomUUID();
+  const first=last(await a.chat('review cart'),'confirmation');
+  const second=last(await a.chat('review cart',undefined,other),'confirmation');
+  await a.write('chat/reset',{conversation_id:a.id});
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM confirmations').get()!.n,1);
+  const stale=await a.chat('yes',first.turn);
+  assert.equal(last(stale,'cart').cart.total,120);
+  assert.equal(count(),0);
+  assert.equal(last(await a.chat('yes',second.turn,other),'order').status,'PLACED');
+  await a.chat('my usual');
+  await a.write('chat/reset',{conversation_id:a.id});
+  assert.equal(last(await a.chat('yes'),'cart').cart.items.length,0);
+  assert.equal(count(),1);
 });

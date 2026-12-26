@@ -61,14 +61,17 @@
     <p class="demo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>Simulated orders. No payments.</p>
   </form>
 </section>
+<div id="cartToast" class="addToast" role="status" aria-atomic="true"></div>
 <section id="workspace" hidden>
   <button id="cartToggle" aria-controls="cartPanel" aria-expanded="false">Cart</button>
   <section id="chat" aria-label="Chat with Genie">
     <div id="shortcuts">
+      <button id="newChat" title="Clear chat and pending approval. Keep profile, cart and orders." aria-describedby="resetScope">＋ New chat</button>
       <button id="usual"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v6h6M4 12a8 8 0 1 1 2 6m6-11v5l3 2"/></svg>My usual</button>
       <button id="meal" aria-label="Suggest a meal now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19h20M4 16a8 8 0 0 1 16 0ZM12 8V5m-2 0h4"/></svg>Meal ideas</button>
       <button id="groups"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 5a3.5 3.5 0 0 1 0 7m2 2q4 2 4 6"/></svg>Group orders</button>
     </div>
+    <span id="resetScope" hidden>Clears chat and pending approval. Keeps profile, cart, orders and tracking.</span>
     <div id="messages" role="log" aria-live="polite" aria-label="Conversation" tabindex="0">
       <div id="welcome">
         <img src="/chef.svg" alt="" width="620" height="480">
@@ -78,6 +81,7 @@
       </div>
     </div>
     <dialog id="approval" aria-labelledby="question" hidden>
+      <button id="resetReview" aria-describedby="resetScope">New chat · discard review</button>
       <div id="reviewDetails"></div>
       <div role="status"><strong id="question"></strong><span id="expiry"></span></div>
       <label id="secondCheck" hidden><input id="reviewed" type="checkbox">I reviewed the total above ₹2,000.</label>

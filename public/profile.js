@@ -80,9 +80,12 @@ export async function openProfile(api,onSave){
     if(unknown.length)error.textContent='Unrecognized saved exclusion: '+names(unknown)+'. Saving is blocked to preserve it. Reload to check for updates.';
   }
   function locationStatus(message=''){
-    const source=coordinates?'ETAs use supplied coordinates. Choose city only to clear them when you save.':
-      'City-only ETA. Device coordinates are optional and stored only when you save.';
-    $('source').textContent=message+source;
+    const draft=changes();
+    const pending='lat' in draft || 'city' in draft;
+    const source=coordinates?'Device location for ETA · '+city.value+'. '+
+      (pending?'Save to apply.':'Choose Use city only and save to clear coordinates.'):
+      'City-only ETA · '+city.value+'. '+(pending?'Save to apply.':'Coordinates are optional.');
+    $('source').textContent=message+source+' Street addresses are not geocoded.';
     update();
   }
   function resetLocation(){
@@ -93,7 +96,8 @@ export async function openProfile(api,onSave){
   }
   $('cityOnly').onclick=resetLocation;
   $('locate').onclick=()=>{
-    if(!navigator.geolocation)return locationStatus('Location is unavailable in this browser. ');
+    if(!city.value||city.selectedIndex<0)return locationStatus('Select a delivery city first. ');
+    if(!navigator.geolocation)return locationStatus('This browser does not support device location. ');
     const id=++request;
     locating=true;
     $('source').textContent='Waiting for location permission. Choose city only to stop.';
@@ -101,12 +105,18 @@ export async function openProfile(api,onSave){
     function finish(coords,message){
       if(!dialog.open||request!==id)return;
       locating=false;
-      if(coords)coordinates={lat:coords.latitude,lng:coords.longitude};
+      if(coords){
+        const {latitude:lat,longitude:lng}=coords;
+        if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)
+          return locationStatus('Invalid coordinates. Retry or use city only. ');
+        coordinates={lat,lng};
+      }
       locationStatus(message);
     }
     try{
       navigator.geolocation.getCurrentPosition(p=>finish(p.coords,''),
-        e=>finish(null,e.code===1?'Permission denied. ':'Could not locate your device. '),
+        e=>finish(null,e.code===1?'Permission denied. Check browser permissions or use city only. ':
+          e.code===3?'Location timed out. Retry or use city only. ':'Device location unavailable. Retry or use city only. '),
         {enableHighAccuracy:true,timeout:10000,maximumAge:0});
     }catch{finish(null,'Location unavailable. ');}
   };
@@ -160,7 +170,7 @@ export async function openProfile(api,onSave){
       await onSave(savedProfile);
     }catch(err){
       error.textContent=err.status===400?'Check the address, diet, exclusions and budget before saving.':
-        err.status===412?err.message:'Could not save. Check your connection and try again.';
+        [412,422].includes(err.status)?err.message:'Could not save. Check your connection and try again.';
       error.focus();
     }finally{
       busy=false;

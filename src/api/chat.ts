@@ -6,6 +6,7 @@ import { connect, Rejected, type Bridge } from '../agent/bridge.ts';
 import { privateInput } from '../agent/guards.ts';
 import { turn, type Conversation } from '../agent/turn.ts';
 import type { Model } from '../agent/model.ts';
+import { digest } from '../services/orders.ts';
 import { preferences } from '../services/preferences.ts';
 import { readProfile } from '../services/profiles.ts';
 
@@ -15,9 +16,23 @@ const input=z.strictObject({
 });
 
 export function chat(db:DatabaseSync,clock:()=>number,model:Model,sessions:Map<string,Conversation>):RequestHandler {
-  const busy=new Set<number>();
+  const busy=new Map<number,{key:string,controller:AbortController}>();
   return async(req,res)=>{
     const user=Number(res.locals.user);
+    if(req.path==='/api/chat/reset'){
+      const {conversation_id}=input.pick({conversation_id:true}).parse(req.body);
+      const key=user+'/'+conversation_id;
+      const active=busy.get(user);
+      if(active?.key===key){
+        active.controller.abort();
+        busy.delete(user);
+      }
+      const pending=sessions.get(key)?.pending;
+      if(pending)db.prepare('DELETE FROM confirmations WHERE user_id=? AND id_hash=? AND group_id IS NULL AND used_at IS NULL')
+        .run(user,digest(pending.id));
+      sessions.delete(key);
+      return res.json({ok:true});
+    }
     if (busy.has(user)) return res.status(409).json({error:'A turn is already running'});
     const {conversation_id,message,reply_to}=input.parse(req.body);
     const key=user+'/'+conversation_id;
@@ -28,8 +43,8 @@ export function chat(db:DatabaseSync,clock:()=>number,model:Model,sessions:Map<s
     state.touched=now;
     sessions.set(key,state);
     if (sessions.size>500) sessions.delete(sessions.keys().next().value!);
-    busy.add(user);
     const disconnected=new AbortController();
+    busy.set(user,{key,controller:disconnected});
     const signal=AbortSignal.any([disconnected.signal,AbortSignal.timeout(60000)]);
     res.once('close',()=>{
       if (!res.writableFinished) {
@@ -51,7 +66,7 @@ export function chat(db:DatabaseSync,clock:()=>number,model:Model,sessions:Map<s
       const host=req.socket.localAddress==='::1'?'[::1]':'127.0.0.1';
       const origin=process.env.MCP_PUBLIC_ORIGIN||'http://'+host+':'+req.socket.localPort;
       bridge=await connect(new URL('/mcp',origin),res.locals.authorization,signal,send);
-      await turn(state,message,reply_to,bridge,model,signal,clock,send,profile.city,()=>preferences(db,user));
+      await turn(state,message,reply_to,bridge,model,signal,clock,send,profile.city,profile.diet,()=>preferences(db,user));
     } catch(error) {
       state.pending=undefined;
       const reason=error instanceof Rejected ? error :
@@ -61,7 +76,7 @@ export function chat(db:DatabaseSync,clock:()=>number,model:Model,sessions:Map<s
       send({type:'error',code:reason.code,message:reason.message});
     } finally {
       await bridge?.close().catch(()=>{});
-      busy.delete(user);
+      if(busy.get(user)?.controller===disconnected)busy.delete(user);
       send({type:'done'});
       res.end();
     }

@@ -21,7 +21,7 @@ function workspace(){
   }
   const source=readFileSync('public/app.js','utf8').replace('export const speechTestHooks','const speechTestHooks');
   let expire:()=>void;
-  const hooks=runInNewContext(source+'\n({stepper,highlight,timeline,askForConsent,current:()=>reply})',{
+  const hooks=runInNewContext(source+'\n({additions,stepper,highlight,timeline,askForConsent,current:()=>reply})',{
     window:{addEventListener(){}},crypto:{randomUUID},
     document:{createElement,getElementById:get,addEventListener(){}},
     setTimeout(callback:()=>void){expire=callback;},clearTimeout(){}
@@ -81,6 +81,16 @@ test('timeline marks only the reported step and replaces all progress on cancell
   hooks.timeline(17,'CANCELLED');
   assert.equal(panel.children.some((c:any)=>c.tag==='ol'),false);
   assert.equal(panel.children[1].textContent,'Cancelled');
+});
+
+test('add feedback counts only positive quantity changes across both server cart shapes',()=>{
+  const {hooks}=workspace();
+  const before={items:[{dish:{id:'x',name:'Rice'},quantity:2}]};
+  const next={items:[{dish_id:'x',name:'Rice',quantity:3}]};
+  assert.deepEqual([...hooks.additions(before,next)],['1 × Rice']);
+  assert.equal(hooks.additions(next,next).length,0);
+  assert.equal(hooks.additions(next,before).length,0);
+  assert.deepEqual([...hooks.additions({items:[]},before)],['2 × Rice']);
 });
 
 test('Genie bold and ordered or unordered lists keep markup and URLs inert',()=>{

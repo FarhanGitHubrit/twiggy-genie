@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const money=value=>'₹'+Number(value).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
-const conversation_id=crypto.randomUUID();
+let conversation_id=crypto.randomUUID();
 let invitation=window.location?.hash.match(/^#join=(.*)$/)?.[1];
 if(invitation){
   history.replaceState(null,'',location.pathname);
@@ -73,8 +73,8 @@ function node(parent,tag,text,cls=''){
   return el;
 }
 function error(form,text){form.querySelector('.error').textContent=text;}
-async function api(path,body,method=body?'POST':'GET',revision){
-  const res=await fetch('/api/'+path,{method,credentials:'same-origin',headers:{
+async function api(path,body,method=body?'POST':'GET',revision,signal){
+  const res=await fetch('/api/'+path,{method,signal,credentials:'same-origin',headers:{
     'Content-Type':'application/json','X-Twiggy-Client':'browser','X-Twiggy-Conversation':conversation_id,...(revision?{'If-Match':revision}:{})},
     body:JSON.stringify(body),redirect:'error'});
   if (res.status===401 && !$('workspace').hidden) {watch?.abort();location.reload();throw Error('Session expired');}
@@ -299,10 +299,41 @@ $('editReview').onclick=editCart;
 $('approval').oncancel=editCart;
 $('backCart').onclick=editCart;
 $('catalog').oncancel=e=>{if(busy)e.preventDefault();};
+let toastTimer,cartMotion;
+function clearToast(){
+  clearTimeout(toastTimer);
+  cartMotion?.cancel();
+  $('cartToast').textContent='';
+}
+function additions(before,after){
+  const counts=new Map(before.items.map(i=>[i.dish_id??i.dish.id,i.quantity]));
+  return after.items.flatMap(i=>{
+    const amount=i.quantity-(counts.get(i.dish_id??i.dish.id)??0);
+    return amount>0?[amount+' × '+(i.name??i.dish.name)]:[];
+  });
+}
+function added(lines){
+  if(!lines.length)return;
+  clearToast();
+  const toast=$('cartToast');
+  const dialog=$('approval').open?$('approval'):$('catalog').open?$('catalog'):null;
+  (dialog??document.body).prepend(toast);
+  toast.textContent='✓ Added '+lines.join(', ');
+  toastTimer=setTimeout(clearToast,3000);
+  if(window.matchMedia('(prefers-reduced-motion: no-preference)').matches){
+    const target=dialog===$('catalog')?$('backCart'):dialog?$('reviewDetails'):
+      $('cartPanel').offsetWidth?$('cartFooter'):$('cartToggle');
+    cartMotion=target.animate([{transform:'translateY(0)'},{transform:'translateY(-3px)'},{transform:'translateY(0)'}],
+      {duration:320,easing:'ease-out'});
+  }
+}
 async function mutate(id,name,quantity,mode){
-  if(busy)return;
+  if(busy||resetting)return;
   busy=true;
   clearApproval();
+  clearToast();
+  const before=cart;
+  let confirmed=[];
   const browsing=$('catalog').open;
   const reducing=mode==='set' && cart.items.some(i=>(i.dish_id??i.dish.id)===id && i.quantity>quantity);
   const focused=document.activeElement?.getAttribute('aria-label');
@@ -319,22 +350,23 @@ async function mutate(id,name,quantity,mode){
   $('preview').disabled=true;
   try{
     cart=await api('cart/items',{dish_id:id,quantity,mode},'POST','"'+cart.version+'"');
+    confirmed=additions(before,cart);
     retireSuggestion();
     lastShortcut=undefined;
     $('cartMessage').className='';
-    $('cartMessage').textContent=name+(quantity?mode==='add'?' added.':' updated.':' removed.')+
+    $('cartMessage').textContent=confirmed.length?'':name+(quantity?' updated.':' removed.')+
       ' Total '+money(cart.total)+' · '+money(Math.max(0,cart.budget-cart.total))+' remaining.';
     if(browsing){
-      await browse(1,name+' added. Cart total '+money(cart.total)+'.');
+      await browse();
       $('resultsInfo').focus({preventScroll:true});
     }else if(mode==='add')editCart();
   }catch(err){
     let refreshed=false;
     try{cart=await api('cart');refreshed=true;}catch{}
     message.className='error';
-    const reason=err.message!=='Budget exceeded'?err.message:reducing?
+    const reason=err.message!=='Budget exceeded'?err.message+' Check your cart or browse eligible dishes.':reducing?
       'That quantity would still be over budget. Remove a dish or change the budget.':
-      'This addition would exceed your order budget.';
+      'This addition would exceed your order budget. Remove a dish or change the budget.';
     message.textContent=refreshed?reason+' '+money(Math.max(0,cart.budget-cart.total))+' remaining.':
       'Could not verify your cart. Reload before retrying.';
     if(browsing)$('catalog').scrollTop=0;
@@ -346,6 +378,7 @@ async function mutate(id,name,quantity,mode){
     $('pages').inert=false;
     $('changeBudget').disabled=$('browseBudget').disabled=$('profileBtn').disabled=$('backCart').disabled=false;
     showCart(cart);
+    added(confirmed);
     if(!$('catalog').open){
       const line=[...$('lines').children].find(el=>el.dataset.id===id);
       const buttons=line?[...line.querySelectorAll('button:enabled')]:[];
@@ -565,8 +598,50 @@ function askForConsent(e,profile){
     bubble('Approval expired. Review your cart again to get a new preview.','bubble error');
   },Math.max(0,e.expires_at-Date.now()));
 }
+let activeTurn,resetting=false;
+async function resetChat(){
+  if(resetting||$('newChat').disabled)return;
+  resetting=true;
+  $('newChat').disabled=true;
+  activeTurn?.abort();
+  $('progress').classList.toggle('notice',true);
+  clearToast();
+  clearApproval();
+  $('reviewDetails').replaceChildren();
+  $('reviewed').checked=false;
+  if(recognition)recognition.onresult=null;
+  stopRecognition();
+  stopVoice();
+  retireSuggestion();
+  lastShortcut=undefined;
+  latestReply='';
+  $('workspace').inert=true;
+  try{
+    await api('chat/reset',{conversation_id});
+    conversation_id=crypto.randomUUID();
+    const welcome=$('welcome');
+    $('messages').replaceChildren(welcome);
+    welcome.hidden=false;
+    $('voice').open=false;
+    $('speechStatus').textContent=$('message').value=$('cartMessage').textContent='';
+    $('progress').textContent='New chat · Profile, cart and orders kept. Previous approval cleared.';
+    showCart(await api('cart'));
+  }catch{
+    $('progress').textContent='Could not verify reset. Retry New chat before continuing.';
+  }finally{
+    resetting=false;
+    $('workspace').inert=false;
+    $('newChat').disabled=false;
+    cartView(false);
+  }
+}
+$('newChat').onclick=$('resetReview').onclick=resetChat;
 async function send(message,refresh=false){
-  if(busy||!message.trim())return;
+  if(busy||resetting||!message.trim())return;
+  clearToast();
+  const controller=activeTurn=new AbortController();
+  const {signal}=controller;
+  $('newChat').disabled=!!reply;
   retireSuggestion();
   lastShortcut=['Show my usual','Suggest a meal for now'].includes(message)?message:undefined;
   if(!refresh&&$('workspace').classList.contains('cartOpen'))cartView(false);
@@ -581,15 +656,19 @@ async function send(message,refresh=false){
   }
   const controls=['send','preview','usual','meal','groups','profileBtn','yes','no'];
   for(const id of controls)$(id).disabled=true;
+  $('progress').classList.toggle('notice',false);
   $('progress').textContent='Waiting for Genie…';
   if(!refresh)$('cartMessage').textContent='';
   showCart(cart);
   let text,trace,step,confirmation,suggestion,reviewCart,done=false;
   const dishes=new Map();
+  const confirmed=[];
+  let edited=false,failed=false;
   const showIds=/\b(?:ids?|identifiers?|dish[ _]?codes?|D\d{4,})\b/i.test(message);
   let source='';
   const replies=[];
   function event(e){
+    if(signal.aborted)return;
     if(e.type==='text'){
       if(!text){text=bubble('');replies.push(text);source='';}
       source+=e.text;
@@ -612,21 +691,26 @@ async function send(message,refresh=false){
       step=node(trace,'p',labels[e.name]+'…');
     }else if(e.type==='tool_result' && step){
       step.textContent=labels[e.name]+' · '+String(e.summary).replace(/^1 cart lines$/,'1 cart line');
-      if(!e.ok){step.className='error';trace.open=true;}
+      if(e.name==='add_to_cart'&&e.ok)edited=true;
+      if(!e.ok){failed=true;step.className='error';trace.open=true;}
       const count=trace.childElementCount-1;
       trace.firstElementChild.textContent='Order activity · '+count+(count===1?' step':' steps');
       step=undefined;
       $('progress').textContent='Waiting for Genie…';
-    }else if(e.type==='cart')reviewCart=e.cart;
+    }else if(e.type==='cart'){
+      if(edited&&reviewCart)confirmed.push(...additions(reviewCart,e.cart));
+      edited=false;
+      reviewCart=e.cart;
+    }
     else if(e.type==='order')follow(e);
     else if(e.type==='suggestion')suggestion=e;
     else if(e.type==='confirmation')confirmation=e;
-    else if(e.type==='error'){confirmation=undefined;clearApproval();bubble(e.message,'bubble error');}
+    else if(e.type==='error'){failed=true;confirmation=undefined;clearApproval();bubble(e.message,'bubble error');}
     else if(e.type==='done')done=true;
     scroll();
   }
   try{
-    const res=await api('chat',{message,conversation_id,reply_to});
+    const res=await api('chat',{message,conversation_id,reply_to},'POST',undefined,signal);
     const stream=res.body.pipeThrough(new TextDecoderStream());
     let pending='';
     for await(const chunk of stream){
@@ -636,18 +720,23 @@ async function send(message,refresh=false){
     }
     // Intermediate view_cart events can precede the turn's stricter constraints.
     if(done&&confirmation){
-      const profile=await api('profile');
+      const profile=await api('profile',undefined,'GET',undefined,signal);
       showCart(reviewCart);
       askForConsent(confirmation,profile);
-    }else if(done)showCart(await api('cart'));
+    }else if(done)showCart(await api('cart',undefined,'GET',undefined,signal));
     if(!done)throw Error('Connection interrupted. Check your cart or order status.');
+    if(!failed&&!signal.aborted)added(confirmed);
   }catch(err){
+    if(signal.aborted)return;
     clearApproval();
     bubble(err.message,'bubble error');
-    try{showCart(await api('cart'));}catch{}
+    try{showCart(await api('cart',undefined,'GET',undefined,signal));}catch{}
   }finally{
+    activeTurn=undefined;
     busy=false;
+    $('newChat').disabled=resetting;
     for(const id of controls)$(id).disabled=false;
+    if(signal.aborted){showCart(cart);return;}
     if(step)step.textContent='Tool result unavailable';
     latestReply=replies.map(el=>el.innerText).join('\n');
     if(text&&(lastShortcut||suggestion)){
@@ -749,7 +838,7 @@ async function follow({order_id,status}){
           if(update.order_id!==order_id||update.status===status)continue;
           status=update.status;
           notice=timeline(order_id,status,update.delivery_at);
-          bubble(title());
+          if($('welcome').hidden)bubble(title());
           if(terminal())return;
           notice.textContent='Live updates connected';
         }
