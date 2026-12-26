@@ -132,4 +132,18 @@ CREATE TRIGGER group_profile_change AFTER UPDATE ON profiles BEGIN
  (SELECT group_id FROM group_members WHERE user_id=NEW.user_id);
 END;
 PRAGMA user_version=4;
+`, `
+ALTER TABLE carts ADD COLUMN active_paise INTEGER CHECK(active_paise>0);
+ALTER TABLE sessions ADD COLUMN browser INTEGER NOT NULL DEFAULT 0 CHECK(browser IN (0,1));
+ALTER TABLE profiles ADD COLUMN flat TEXT;
+ALTER TABLE profiles ADD COLUMN landmark TEXT;
+CREATE TABLE saved_carts (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+ name TEXT NOT NULL, saved_at INTEGER NOT NULL, city TEXT NOT NULL,
+ budget_paise INTEGER NOT NULL CHECK(budget_paise>0),
+ limits_json TEXT NOT NULL CHECK(json_valid(limits_json)),
+ items_json TEXT NOT NULL CHECK(json_valid(items_json))
+) STRICT;
+CREATE INDEX saved_owner ON saved_carts(user_id,saved_at);
+PRAGMA user_version=5;
 `];

@@ -1,11 +1,12 @@
 ﻿import { combine } from '../agent/guards.ts';
 import type { Conversation } from '../agent/turn.ts';
-import { Router, type Request } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { transaction } from '../database/db.ts';
 import { CommerceError, catalog, context, filters, type Context } from '../services/catalog.ts';
-import { checked, edit, editSchema, summary } from '../services/cart.ts';
+import * as drafts from '../services/drafts.ts';
+import { checked, selected, edit, editSchema, summary } from '../services/cart.ts';
 import { evaluation, toPaise } from '../services/profiles.ts';
 import { consent, place, preview, track } from '../services/orders.ts';
 
@@ -25,23 +26,64 @@ export function commerce(db: DatabaseSync, clock:()=>number, sessions:Map<string
     return state && clock()-state.touched<=30*60_000 ? state : undefined;
   }
   function current(ctx:Context,req:Request){
-    const rules=conversation(req,ctx.user)?.rules;
-    return summary(ctx,saved=>rules?combine(saved,rules):saved);
+    const rules=ctx.browser?undefined:conversation(req,ctx.user)?.rules;
+    const data=summary(ctx,saved=>rules?combine(saved,rules):saved);
+    return ctx.browser?{...data,selected_budget:selected(ctx)}:data;
   }
   const router = Router();
-  function write<T>(user:number, action:(ctx:Context,now:number)=>T) {
-    return transaction(db,()=>action(context(db,user),clock()));
+  function write<T>(locals:Response['locals'], action:(ctx:Context,now:number)=>T) {
+    return transaction(db,()=>action(context(db,locals.user,locals.browser),clock()));
   }
+  const replace=z.strictObject({replace:z.boolean().default(false)});
+  router.get('/orders',(_req,res)=>res.json(write(res.locals,drafts.history)));
+  router.get('/cart/saved',(_req,res)=>res.json(write(res.locals,ctx=>drafts.saved(ctx))));
+  router.delete('/cart/saved/:id',(req,res)=>{
+    const id=orderId.parse(req.params.id);
+    write(res.locals,({user})=>{
+      if(!db.prepare('DELETE FROM saved_carts WHERE id=? AND user_id=?').run(id,user).changes)
+        throw new CommerceError('Saved cart not found',404);
+    });
+    res.json({ok:true});
+  });
+  router.post(['/cart/budget','/cart/clear','/cart/save','/cart/saved/:id/restore','/orders/:id/reorder'],(req,res)=>{
+    if(!res.locals.browser)throw new CommerceError('Browser session required',403);
+    const result=write(res.locals,(ctx,now)=>{
+      if(req.get('If-Match')!=='"'+summary(ctx).version+'"')
+        throw new CommerceError('Cart changed. Reopen the cart to review current items.',412);
+      let repriced:string[]=[];
+      if(req.path==='/cart/budget'){
+        const input=z.strictObject({budget:evaluation.shape.budget}).parse(req.body);
+        drafts.choose(ctx,input.budget);
+      }else if(req.path==='/cart/clear'){
+        empty.parse(req.body);
+        drafts.clear(ctx);
+      }else if(req.path==='/cart/save'){
+        const {name}=z.strictObject({name:z.string().trim().min(1).max(80)}).parse(req.body);
+        drafts.save(ctx,name,now);
+      }else{
+        repriced=drafts.restore(ctx,orderId.parse(req.params.id),req.path.startsWith('/orders/'),
+          replace.parse(req.body).replace,now);
+      }
+      return {cart:current(ctx,req),repriced};
+    });
+    const state=conversation(req,res.locals.user);
+    if(state){
+      state.pending=state.suggestion=state.choices=undefined;
+      state.rules={};
+      state.history=[];
+    }
+    res.json(result);
+  });
   router.get('/restaurants',(req,res)=>{
-    res.json(catalog(context(db,res.locals.user),filters.parse(req.query)));
+    res.json(catalog(context(db,res.locals.user,res.locals.browser),filters.parse(req.query)));
   });
   router.get('/restaurants/:id/menu',(req,res)=>{
-    res.json(catalog(context(db,res.locals.user),filters.parse(req.query),req.params.id));
+    res.json(catalog(context(db,res.locals.user,res.locals.browser),filters.parse(req.query),req.params.id));
   });
-  router.get('/cart',(req,res)=>res.json(current(context(db,res.locals.user),req)));
+  router.get('/cart',(req,res)=>res.json(current(context(db,res.locals.user,res.locals.browser),req)));
   router.get('/cart/dishes',(req,res)=>{
     const {q,page=1,min=0,max,sort}=browseQuery.parse(req.query);
-    const ctx=context(db,res.locals.user);
+    const ctx=context(db,res.locals.user,res.locals.browser);
     const cart=current(ctx,req);
     const remaining=toPaise(cart.budget)-cart.total_paise;
     const city=ctx.customer.city;
@@ -64,30 +106,30 @@ export function commerce(db: DatabaseSync, clock:()=>number, sessions:Map<string
   router.post('/cart/items',(req,res)=>{
     const data = editSchema.parse(req.body);
     const state=conversation(req,res.locals.user);
-    const result=write(res.locals.user,ctx=>{
+    const result=write(res.locals,ctx=>{
       const expected=req.get('If-Match');
       if(expected!==undefined && expected!=='"'+summary(ctx).version+'"')
         throw new CommerceError('Cart changed. Check the updated quantities.',412);
-      if(state && data.quantity)
+      if((state||ctx.browser) && data.quantity)
         data.constraints=combine(current(ctx,req).constraints,data.constraints??{});
       const updated=edit(ctx,data);
       if(data.quantity && updated.items.some(i=>i.restaurant.city!==ctx.customer.city))
         throw new CommerceError('Outside delivery city');
-      return state?current(ctx,req):updated;
+      return state||ctx.browser?current(ctx,req):updated;
     });
     if(state)state.suggestion=undefined;
     res.json(result);
   });
   router.post('/orders/preview',(req,res)=>{
     empty.parse(req.body??{});
-    res.json(write(res.locals.user,(ctx,now)=>{
+    res.json(write(res.locals,(ctx,now)=>{
       if(conversation(req,ctx.user))checked(ctx,current(ctx,req));
       return preview(ctx,now);
     }));
   });
   router.post('/orders/place',(req,res)=>{
     const data = consent.parse(req.body);
-    const result = write(res.locals.user,(ctx,now)=>{
+    const result = write(res.locals,(ctx,now)=>{
       if(conversation(req,ctx.user))checked(ctx,current(ctx,req));
       return place(ctx,data,now);
     });
@@ -95,12 +137,12 @@ export function commerce(db: DatabaseSync, clock:()=>number, sessions:Map<string
   });
   router.get('/orders/:id',(req,res)=>{
     const id = orderId.parse(req.params.id);
-    res.json(write(res.locals.user,(ctx,now)=>track(ctx,id,now)));
+    res.json(write(res.locals,(ctx,now)=>track(ctx,id,now)));
   });
   router.post('/orders/:id/cancel',(req,res)=>{
     empty.parse(req.body??{});
     const id = orderId.parse(req.params.id);
-    res.json(write(res.locals.user,(ctx,now)=>track(ctx,id,now,true)));
+    res.json(write(res.locals,(ctx,now)=>track(ctx,id,now,true)));
   });
   return router;
 }

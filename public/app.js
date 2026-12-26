@@ -140,7 +140,7 @@ async function refreshProfile(saved){
     $('cartMessage').className='';
     $('cartMessage').textContent=note;
     if($('catalog').open)await browse(1,over?'Saved default '+money(saved.budget)+'.':note);
-    if(lastShortcut)await send(lastShortcut,true);
+    if(lastShortcut&&!$('library').open)await send(lastShortcut,true);
     else bubble(note);
   }catch{
     const warning='Preferences saved. Reload to verify your cart before checkout.';
@@ -161,35 +161,25 @@ async function openSettings(){
 }
 $('profileBtn').onclick=openSettings;
 const budgetDialog=$('budgetDialog'),amount=$('newBudget');
-let settingsRevision,saving=false;
+let saving=false;
 function budgetPending(value){
   saving=value;
-  for(const id of ['newBudget','clearBudget','cancelBudget','saveBudget'])$(id).disabled=value;
+  for(const id of ['newBudget','useDefault','clearBudget','cancelBudget','saveBudget'])$(id).disabled=value;
 }
-async function changeBudget(){
+function changeBudget(){
   if(busy||budgetDialog.open)return;
   $('budgetError').textContent='';
-  $('savedDefault').textContent='Loading saved default…';
-  amount.value='';
+  $('budgetTitle').textContent=cart.selected_budget?'Change order budget':'Choose budget';
+  $('savedDefault').textContent='Saved default '+money(cart.profile_budget)+
+    (cart.selected_budget?' · Current limit '+money(cart.budget):'');
+  amount.value=cart.selected_budget?String(cart.budget):'';
   amount.removeAttribute('aria-invalid');
-  budgetPending(true);
   budgetDialog.showModal();
-  try{
-    const {profile,revision}=await api('profile/settings');
-    settingsRevision=revision;
-    $('savedDefault').textContent='Saved default '+money(profile.budget)+
-      (cart.constraints.max_total!==undefined?' · Explicit order limit '+money(cart.constraints.max_total):'');
-    amount.value=String(profile.budget);
-    budgetPending(false);
-    amount.focus();
-    amount.select();
-  }catch{
-    saving=false;
-    $('cancelBudget').disabled=false;
-    $('budgetError').textContent='Could not load your budget. Close and retry.';
-  }
+  amount.focus();
+  amount.select();
 }
-$('changeBudget').onclick=$('browseBudget').onclick=changeBudget;
+$('useDefault').onclick=()=>{amount.value=String(cart.profile_budget);amount.oninput();amount.focus();};
+$('miniBudget').onclick=$('changeBudget').onclick=$('browseBudget').onclick=changeBudget;
 budgetDialog.oncancel=e=>{if(saving)e.preventDefault();};
 $('cancelBudget').onclick=()=>budgetDialog.close();
 amount.oninput=()=>{
@@ -212,12 +202,16 @@ $('budgetForm').onsubmit=async e=>{
   amount.removeAttribute('aria-invalid');
   $('saveBudget').textContent='Saving…';
   try{
-    const saved=await api('profile',{budget},'PATCH',settingsRevision);
-    await refreshProfile(saved);
+    await updateOrder('cart/budget',{budget});
     budgetDialog.close();
+    const note='Order limit '+money(cart.budget)+'. '+(cart.total>cart.budget?'Remove dishes or increase your limit before checkout.':'');
+    $('cartMessage').textContent=note;
+    if($('catalog').open)await browse(1,note);
+    else if($('library').open)$('libraryNote').textContent=note+' Select a draft to load.';
+    else if(!$('cartPanel').open)bubble(note);
+    if(lastShortcut&&!$('library').open)await send(lastShortcut,true);
   }catch(err){
-    $('budgetError').textContent=err.status===412?'Settings changed. Cancel and reopen Change budget.':
-      'Could not save your budget. Check the amount and try again.';
+    $('budgetError').textContent=err.message;
   }finally{
     budgetPending(false);
     $('saveBudget').textContent='Save';
@@ -228,10 +222,18 @@ async function restore(){
   const savedCart=await api('cart');
   showProfile(user);
   showCart(savedCart);
+  syncMenu();
+  $('navigation').addEventListener('click',e=>{
+    if(menu.open&&e.target.closest('button'))dismissMenu();
+  },true);
   $('workspace').hidden=$('account').hidden=false;
   $('access').hidden=true;
   $('message').focus();
   if(invitation) $('groups').click();
+  api('orders').then(rows=>{
+    const active=rows.find(o=>!['DELIVERED','CANCELLED'].includes(o.status));
+    if(active&&!watch)follow(active);
+  }).catch(()=>{});
 }
 window.addEventListener('pageshow',event=>{
   if(event.persisted){location.reload();return;}
@@ -269,13 +271,23 @@ function cartCaption(){
   return $('status').hidden?'Cart · '+(cart?.items.length??0):'Cart & order';
 }
 function cartView(open){
+  const panel=$('cartPanel');
   $('workspace').classList.toggle('cartOpen',open);
   $('cartToggle').setAttribute('aria-expanded',String(open));
-  $('cartToggle').textContent=open?'Back to chat':cartCaption();
-  if(open){$('cartPanel').scrollTop=0;$('cartPanel').focus();}
-  else $('message').focus();
+  if(open){
+    $('closeCart').after($('status'));
+    panel.showModal();
+    panel.scrollTop=0;
+    $('closeCart').focus();
+  }else{
+    panel.close();
+    $('tracking').append($('status'));
+    $('cartToggle').textContent=cartCaption();
+  }
 }
-$('cartToggle').onclick=()=>cartView(!$('workspace').classList.contains('cartOpen'));
+$('cartPanel').oncancel=e=>{e.preventDefault();cartView(false);};
+$('closeCart').onclick=()=>cartView(false);
+$('viewCart').onclick=$('cartToggle').onclick=()=>cartView(true);
 function action(parent,title,work,label=title){
   const button=node(parent,'button',title);
   button.setAttribute('aria-label',label);
@@ -316,19 +328,20 @@ function added(lines){
   if(!lines.length)return;
   clearToast();
   const toast=$('cartToast');
-  const dialog=$('approval').open?$('approval'):$('catalog').open?$('catalog'):null;
+  const dialog=$('approval').open?$('approval'):$('catalog').open?$('catalog'):$('cartPanel').open?$('cartPanel'):null;
   (dialog??document.body).prepend(toast);
   toast.textContent='✓ Added '+lines.join(', ');
   toastTimer=setTimeout(clearToast,3000);
   if(window.matchMedia('(prefers-reduced-motion: no-preference)').matches){
-    const target=dialog===$('catalog')?$('backCart'):dialog?$('reviewDetails'):
-      $('cartPanel').offsetWidth?$('cartFooter'):$('cartToggle');
+    const target=dialog===$('catalog')?$('backCart'):dialog===$('approval')?$('reviewDetails'):
+      $('cartPanel').open?$('cartFooter'):$('compact').offsetWidth?$('miniLines'):$('cartToggle');
     cartMotion=target.animate([{transform:'translateY(0)'},{transform:'translateY(-3px)'},{transform:'translateY(0)'}],
       {duration:320,easing:'ease-out'});
   }
 }
 async function mutate(id,name,quantity,mode){
   if(busy||resetting)return;
+  if(mode==='add'&&!cart.selected_budget)return changeBudget();
   busy=true;
   clearApproval();
   clearToast();
@@ -455,6 +468,7 @@ async function browse(page=1,notice=''){
   }
 }
 $('browse').onclick=()=>{
+  if(!cart.selected_budget)return changeBudget();
   $('searchDishes').reset();
   $('browseLimit').textContent='Order limit '+money(cart.budget);
   $('catalog').showModal();
@@ -468,7 +482,22 @@ function showCart(data){
   const limit=$('cartLimit');
   limit.replaceChildren();
   node(limit,'span','Saved default '+money(data.profile_budget));
-  if(data.budget<data.profile_budget)node(limit,'span','Order limit '+money(data.budget));
+  const chosen=data.selected_budget!=null;
+  $('ideaPrice').textContent=chosen?'Within my budget':'Choose budget';
+  if(chosen)node(limit,'span','Order limit '+money(data.budget));
+  $('changeBudget').textContent=$('miniBudget').textContent=chosen?'Change budget':'Choose budget';
+  const mini=$('miniLines');
+  mini.replaceChildren();
+  if(!data.items.length)node(mini,'p','Your cart is empty.');
+  for(const i of data.items)row(mini,i.quantity+' × '+(i.name??i.dish.name),money(i.subtotal));
+  if(data.items.length)row(mini,'Total · '+data.eta_minutes+' min',money(data.total));
+  node(mini,'p',chosen?'Limit '+money(data.budget)+' · '+money(Math.max(0,data.budget-data.total))+' left':'No order budget selected');
+  if(data.errors.length)node(mini,'p','Check blocked items in View cart.','error');
+  $('miniBudget').disabled=$('viewCart').disabled=$('cartToggle').disabled=busy;
+  $('saveDraft').hidden=!data.items.length&&!chosen&&!Object.keys(data.constraints).length;
+  $('draftName').parentElement.hidden=$('saveDraft').querySelector('small').hidden=
+    $('saveDraft').querySelector('button').hidden=!data.items.length;
+  $('saveDraft').inert=busy;
   $('changeBudget').disabled=$('browseBudget').disabled=$('browse').disabled=busy;
   cart=data;
   const lines=$('lines'),totals=$('totals');
@@ -492,13 +521,14 @@ function showCart(data){
     action(controls,'Remove',()=>set(0),'Remove '+name).disabled=busy;
     if(i.blocked)node(line,'p',i.blocked,'error');
   }
-  row(totals,'Order limit',money(cart.budget));
-  row(totals,'Remaining',money(Math.max(0,cart.budget-cart.total)));
+  row(totals,'Order limit',chosen?money(cart.budget):'Choose budget');
+  if(chosen)row(totals,'Remaining',money(Math.max(0,cart.budget-cart.total)));
   row(totals,'Estimated arrival',cart.items.length?cart.eta_minutes+' min':'—');
   $('cartTotal').textContent=money(cart.total);
   for(const message of cart.errors)node(totals,'p',message==='Budget exceeded'?
     'Cart is '+money(cart.total-cart.budget)+' over budget. Remove items or explicitly change your budget before checkout.':message,'error');
-  $('preview').disabled=busy||!cart.items.length||!!cart.errors.length;
+  $('miniReview').hidden=!cart.items.length;
+  $('miniReview').disabled=$('preview').disabled=busy||!chosen||!cart.items.length||!!cart.errors.length;
 }
 function scroll(){const log=$('messages');log.scrollTop=log.scrollHeight;}
 function bubble(text,cls='bubble'){
@@ -570,7 +600,7 @@ function askForConsent(e,profile){
   reply=e.turn;
   const second=e.stage===2;
   $('approval').classList.toggle('second',second);
-  $('question').textContent=(second?'Second confirmation required · ':'Review simulated order · ')+money(e.total);
+  $('question').textContent=(second?'Confirm again for ':'Place this simulated order for ')+money(e.total)+'?';
   $('expiry').textContent=(second?'Above ₹2,000. No order placed yet. ':'')+'Expires at '+new Date(e.expires_at).toLocaleTimeString();
   $('secondCheck').hidden=!second;
   $('reviewed').checked=false;
@@ -580,14 +610,23 @@ function askForConsent(e,profile){
     const details=$('reviewDetails');
     details.replaceChildren();
     node(details,'h2',second?'Confirm again':'Review order');
-    node(details,'p','Deliver to '+[profile.address,profile.city].filter(Boolean).join(', '));
+    node(details,'p','Deliver to '+[profile.flat,profile.address,profile.landmark,profile.city].filter(Boolean).join(', '));
+    node(details,'small',profile.locationSource==='exact'?'ETA uses saved coordinates':'City-only ETA');
+    const edits=node(details,'div','','cartActions');
+    action(edits,'Edit delivery',async()=>{
+      editCart();
+      await openSettings();
+      $('edit').elements.flat.focus();
+    });
+    action(edits,'Change budget',()=>{editCart();changeBudget();});
     for(const i of cart.items){
       const article=node(details,'article','');
-      row(article,i.quantity+' × '+i.name,money(i.subtotal));
-      node(article,'small',i.restaurant+' · '+money(i.price)+' each');
+      row(article,i.quantity+' × '+(i.name??i.dish.name),money(i.subtotal));
+      node(article,'small',(i.restaurant.name??i.restaurant)+' · '+money(i.price??i.dish.price)+' each');
     }
     row(details,'Estimated arrival',cart.eta_minutes+' min');
-    if(cart.budget<cart.profile_budget)row(details,'Saved default',money(cart.profile_budget));
+    row(details,'Subtotal',money(cart.total));
+    row(details,'Total',money(e.total));
     row(details,'Order limit',money(cart.budget));
     row(details,'Remaining',money(cart.budget-cart.total));
   }
@@ -660,7 +699,7 @@ async function send(message,refresh=false){
   $('progress').textContent='Waiting for Genie…';
   if(!refresh)$('cartMessage').textContent='';
   showCart(cart);
-  let text,trace,step,confirmation,suggestion,reviewCart,done=false;
+  let needsBudget=false,changeAfterTurn=false,text,trace,step,confirmation,suggestion,reviewCart,done=false;
   const dishes=new Map();
   const confirmed=[];
   let edited=false,failed=false;
@@ -702,6 +741,7 @@ async function send(message,refresh=false){
       edited=false;
       reviewCart=e.cart;
     }
+    else if(e.type==='budget_required')needsBudget=true;
     else if(e.type==='order')follow(e);
     else if(e.type==='suggestion')suggestion=e;
     else if(e.type==='confirmation')confirmation=e;
@@ -721,8 +761,12 @@ async function send(message,refresh=false){
     // Intermediate view_cart events can precede the turn's stricter constraints.
     if(done&&confirmation){
       const profile=await api('profile',undefined,'GET',undefined,signal);
-      showCart(reviewCart);
-      askForConsent(confirmation,profile);
+      const current=await api('cart',undefined,'GET',undefined,signal);
+      if(current.version!==reviewCart.version||current.total!==confirmation.total)
+        throw Error('Cart changed. Review it again to confirm.');
+      showCart(current);
+      if(current.selected_budget==null)changeAfterTurn=true;
+      else askForConsent(confirmation,profile);
     }else if(done)showCart(await api('cart',undefined,'GET',undefined,signal));
     if(!done)throw Error('Connection interrupted. Check your cart or order status.');
     if(!failed&&!signal.aborted)added(confirmed);
@@ -739,7 +783,8 @@ async function send(message,refresh=false){
     if(signal.aborted){showCart(cart);return;}
     if(step)step.textContent='Tool result unavailable';
     latestReply=replies.map(el=>el.innerText).join('\n');
-    if(text&&(lastShortcut||suggestion)){
+    if(text&&needsBudget)action(text,'Choose budget',changeBudget);
+    else if(text&&(lastShortcut||suggestion)){
       const output=text;
       if(suggestion&&done){
         suggestedButton=action(output,'Add suggested dish',()=>mutate(suggestion.dish_id,suggestion.name,1,'add'));
@@ -752,7 +797,8 @@ async function send(message,refresh=false){
     if(reply && !$('secondCheck').hidden)$('yes').disabled=true;
     scroll();
     showCart(cart);
-    if(reply)$('editReview').focus();
+    if(changeAfterTurn)changeBudget();
+    else if(reply)$('editReview').focus();
     else if(!refresh)$('message').focus();
   }
 }
@@ -760,10 +806,10 @@ $('compose').onsubmit=e=>{e.preventDefault();send($('message').value.trim());};
 $('reviewed').onchange=()=>{$('yes').disabled=busy||!$('reviewed').checked;};
 $('yes').onclick=()=>send('Yes');
 $('ideaDiet').onclick=()=>send('Show me vegetarian dishes within my budget');
-$('ideaPrice').onclick=()=>send('Show me dishes within my budget');
+$('ideaPrice').onclick=()=>cart.selected_budget?send('Show me dishes within my budget'):changeBudget();
 $('ideaTime').onclick=()=>send('Show me dishes that arrive within 30 minutes');
 $('no').onclick=()=>send('No');
-$('preview').onclick=()=>send('Review cart');
+$('miniReview').onclick=$('preview').onclick=()=>send('Review cart');
 $('usual').onclick=()=>send('Show my usual');
 $('groups').onclick=async()=>{
   try{
@@ -850,5 +896,132 @@ async function follow({order_id,status}){
     }
   }
   if(!signal.aborted&&!terminal())reconnect('Order updates paused.');
+}
+
+
+// Personal orders share the same optimistic revision as direct dish edits.
+async function updateOrder(path,body){
+  const version=cart.version;
+  try{
+    const result=await api(path,body,'POST','"'+version+'"');
+    clearApproval();
+    retireSuggestion();
+    if(path!=='cart/budget'){
+      lastShortcut=undefined;
+      $('draftName').value='';
+    }
+    showCart(result.cart);
+    return result.repriced;
+  }catch(err){
+    if(err.status===412)showCart(await api('cart'));
+    throw err;
+  }
+}
+async function moveCart(save){
+  if(busy)return;
+  if(save&&!cart.selected_budget)return changeBudget();
+  if(!save&&!confirm('Clear this cart and all current order limits?'))return;
+  $('saveDraft').inert=true;
+  const name=$('draftName').value.trim();
+  try{
+    await updateOrder(save?'cart/save':'cart/clear',save?{name}:{});
+    $('draftName').value='';
+    $('cartMessage').textContent=save?'Saved in Saved carts.':'Order cleared.';
+    $('changeBudget').focus();
+  }catch(err){$('cartMessage').textContent=err.message;}
+  finally{$('saveDraft').inert=false;}
+}
+$('saveDraft').onsubmit=e=>{e.preventDefault();moveCart(true);};
+$('clearOrder').onclick=()=>moveCart(false);
+
+const library=$('library'),notice=$('libraryNote');
+$('closeLibrary').onclick=()=>library.close();
+async function openLibrary(saved){
+  if(busy)return;
+  const list=$('entries');
+  list.replaceChildren();
+  $('libraryTitle').textContent=saved?'Saved carts':'Order history';
+  library.showModal();
+  notice.textContent='Loading…';
+  try{
+    const data=await api(saved?'cart/saved':'orders');
+    notice.textContent=data.length?'Restoring or reordering creates a draft at current prices.':
+      saved?'Use Save for later in your cart to keep dishes here.':'No orders yet.';
+    for(const item of data){
+      const card=node(list,'article','');
+      node(card,'h3',saved?item.name:'Order #'+item.order_id+' · '+item.status.replaceAll('_',' '));
+      node(card,'p',new Date(item.saved_at??item.created_at).toLocaleString()+' · '+
+        (saved?item.city+' · Previous limit '+money(item.budget):item.eta_minutes?'ETA at checkout '+item.eta_minutes+' min':'ETA unavailable'));
+      let total=0;
+      for(const line of item.items){
+        const price=line.unit_price_paise*line.quantity;
+        total+=price;
+        row(card,line.quantity+' × '+(line.dish_name??line.dish_id),money(price/100));
+      }
+      row(card,saved?'Saved total':'Total',money(item.total??total/100));
+      const buttons=node(card,'div','','cartActions');
+      const feedback=node(card,'p','','error');
+      feedback.setAttribute('role','alert');
+      async function run(work){
+        list.inert=true;
+        feedback.textContent='';
+        try{await work();}catch(err){feedback.textContent=err.message;}
+        finally{list.inert=false;}
+      }
+      action(buttons,saved?'Restore':'Reorder',()=>{
+        if(!cart.selected_budget)return changeBudget();
+        const replace=cart.items.length>0;
+        if(replace&&!confirm('Replace all dishes in your current cart? Your current restrictions still apply.'))return;
+        run(async()=>{
+          const path=saved?'cart/saved/'+item.id+'/restore':'orders/'+item.order_id+'/reorder';
+          const changed=await updateOrder(path,{replace});
+          library.close();
+          cartView(true);
+          $('cartMessage').textContent=changed.length?'Prices changed for '+changed.join(', ')+'. Check the new totals.':'Draft loaded. Review before placing.';
+        });
+      });
+      if(saved)action(buttons,'Delete',()=>{
+        if(confirm('Delete this saved cart?'))run(async()=>{
+          await api('cart/saved/'+item.id,undefined,'DELETE');
+          card.remove();
+          notice.textContent='Saved cart deleted.';
+          $('closeLibrary').focus();
+        });
+      });
+      else action(buttons,'Track order',()=>{
+        library.close();
+        send('Track order #'+item.order_id);
+      });
+    }
+  }catch{notice.textContent='Could not load your list. Close and try again.';}
+}
+$('historyLink').onclick=()=>openLibrary(false);
+$('savedLink').onclick=()=>openLibrary(true);
+$('profileLink').onclick=()=>$('profileBtn').click();
+$('chatLink').onclick=()=>$('message').focus();
+
+const menu=$('mobileMenu');
+function dismissMenu(){
+  menu.close();
+  $('side').append($('navigation'));
+  $('menuToggle').setAttribute('aria-expanded','false');
+  $('menuToggle').focus();
+}
+$('closeMenu').onclick=dismissMenu;
+menu.oncancel=e=>{e.preventDefault();dismissMenu();};
+$('menuToggle').onclick=()=>{
+  const mobile=window.matchMedia('(max-width:1100px)').matches;
+  if(mobile){
+    menu.append($('navigation'));
+    menu.showModal();
+  }
+  const collapsed=!mobile&&$('workspace').classList.toggle('collapsed');
+  $('menuToggle').setAttribute('aria-expanded',String(!collapsed));
+};
+window.addEventListener('resize',syncMenu);
+function syncMenu(){
+  const mobile=window.matchMedia('(max-width:1100px)').matches;
+  if(!mobile&&menu.open)dismissMenu();
+  $('menuToggle').setAttribute('aria-expanded',String(menu.open||(!mobile&&!$('workspace').classList.contains('collapsed'))));
 }
 

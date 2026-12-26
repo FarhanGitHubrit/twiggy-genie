@@ -1,4 +1,5 @@
-﻿import { z } from 'zod';
+﻿import { combine } from '../agent/guards.ts';
+import { z } from 'zod';
 import { cartRows, CommerceError, limits, violation, type Context, type Limits } from './catalog.ts';
 import { toPaise } from './profiles.ts';
 
@@ -8,21 +9,29 @@ export const editSchema = z.strictObject({
   replace_id:id.optional(), constraints:limits.optional()
 }).refine(e=>!(e.replace_id && (e.quantity===0 || e.replace_id===e.dish_id)));
 
-export function summary(ctx: Context, applyRules?:(saved:Limits)=>Limits) {
-  const {db,user} = ctx;
-  const cart = db.prepare('SELECT version,limits_json FROM carts WHERE user_id=?').get(user);
-  const constraints: Limits = JSON.parse(String(cart?.limits_json ?? '{}'));
-  return summarize(ctx,cartRows(ctx),Number(cart?.version??0),applyRules?applyRules(constraints):constraints);
+export function selected(ctx:Context){
+  const amount=ctx.db.prepare('SELECT active_paise FROM carts WHERE user_id=?').get(ctx.user)?.active_paise;
+  return amount==null?null:Number(amount)/100;
 }
 
-export function summarize(ctx:Context,rows:ReturnType<typeof cartRows>,version:number,constraints:Limits) {
+export function summary(ctx: Context, applyRules?:(saved:Limits)=>Limits) {
+  const {db,user} = ctx;
+  const cart = db.prepare('SELECT version,limits_json,active_paise FROM carts WHERE user_id=?').get(user);
+  const constraints: Limits = JSON.parse(String(cart?.limits_json ?? '{}'));
+  const active=cart?.active_paise==null?ctx.customer.budget:Number(cart.active_paise)/100;
+  // A bearer login to the same account respects both ceilings. Group summaries use the host default.
+  const cap=ctx.browser?active:Math.min(active,ctx.customer.budget);
+  return summarize(ctx,cartRows(ctx),Number(cart?.version??0),applyRules?applyRules(constraints):constraints,cap);
+}
+
+export function summarize(ctx:Context,rows:ReturnType<typeof cartRows>,version:number,constraints:Limits,cap=ctx.customer.budget) {
   const {customer}=ctx;
-  const budget = Math.min(customer.budget,constraints.max_total ?? customer.budget);
+  const budget = Math.min(cap,constraints.max_total??Infinity);
   let total = 0, eta = 0;
   const errors = new Set<string>();
   const items = rows.map(entry => {
     const {dish,restaurant,quantity} = entry;
-    const reason = violation(ctx,entry,constraints);
+    const reason = ctx.browser && restaurant.city!==customer.city?'Outside delivery city':violation(ctx,entry,constraints);
     if (reason) errors.add(reason);
     const subtotal = dish.price_paise*quantity;
     total += subtotal;
@@ -70,7 +79,8 @@ export function edit(ctx: Context, input: z.output<typeof editSchema>) {
       ON CONFLICT(user_id,dish_id) DO UPDATE SET quantity=excluded.quantity`).run(user,dish_id,next);
   }
   const empty = !quantity && before.items.length===1;
-  advance(ctx,empty ? {} : {...before.constraints,...input.constraints});
+  advance(ctx,ctx.browser||selected(ctx)!==null?combine(before.constraints,input.constraints??{}):
+    empty ? {} : {...before.constraints,...input.constraints});
   const after = summary(ctx);
   // A profile change can block several existing lines. Permit removing them one at a time.
   if (after.errors.length && (quantity || input.constraints)) throw new CommerceError(after.errors[0]);

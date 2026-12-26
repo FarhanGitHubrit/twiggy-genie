@@ -63,7 +63,7 @@ export function dietConflict(message:string,diet:string){
 export function privateInput(text:string,address?:string|null) {
   const flat=(s:string)=>s.toLowerCase().replace(/\s+/g,'');
   return (!!address && flat(text).includes(flat(address))) ||
-    /bearer\s|[a-z0-9_-]{32,}|[\w.+-]+@[\w.-]+|\b\d{9,}\b|\b(?:address|deliver to|house no|flat no|apartment|street|road|lane|postcode|pin code)\b/i.test(text);
+    /bearer\s|[a-z0-9_-]{32,}|[\w.+-]+@[\w.-]+|\b\d{9,}\b|\b(?:address|deliver to|house no|flat|landmark|apartment|street|road|lane|postcode|pin code)\b/i.test(text);
 }
 export function label(value:string) {
   if (!/^[\p{L}\p{N} ()&.,'’+-]{1,85}$/u.test(value) ||
@@ -88,7 +88,7 @@ export function stated(text:string):Rules {
     const cap=(Math.round(Number(m[2])*100)-(m[4]==='se kam'?1:0))/100;
     rules.max_total=Math.min(rules.max_total??Infinity,cap);
   }
-  for (const match of q.matchAll(/(under|below|less than|up to|within|at most|maximum|max|budget(?: of)?|<=|≤|<)\s*(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d{1,2})?)\s*(minutes?|mins?|\b)/g)) {
+  for (const match of q.matchAll(/(under|below|less than|up to|within|at most|maximum|max|budget(?: of| is)?|<=|≤|<)\s*(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d{1,2})?)\s*(minutes?|mins?|\b)/g)) {
     const n=Number(match[2]);
     if (match[3]) rules.max_eta=n;
     else rules.max_total=Math.min(rules.max_total??Infinity,/^(under|below|less than|<)$/.test(match[1]) ? (Math.round(n*100)-1)/100 : n);

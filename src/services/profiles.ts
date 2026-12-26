@@ -45,6 +45,8 @@ const coordinates = {
   lng: z.number().min(-180).max(180).nullable().optional()
 };
 export const profile = evaluation.extend({
+  flat:z.string().trim().min(1).max(120).nullable().optional(),
+  landmark:z.string().trim().min(1).max(180).nullable().optional(),
   address: z.string().trim().min(1).max(500).nullable().optional(), ...coordinates
 });
 type Profile = z.output<typeof profile>;
@@ -56,22 +58,23 @@ export const patch = profile.partial().refine(p => Object.keys(p).length > 0 && 
 
 // Called inside the account creation or update transaction.
 export function saveProfile(db: DatabaseSync, user: number, p: Profile) {
-  db.prepare(`INSERT INTO profiles(user_id,address,city,lat,lng,diet,budget_paise)
-    VALUES (?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
-    address=excluded.address,city=excluded.city,lat=excluded.lat,lng=excluded.lng,
+  db.prepare(`INSERT INTO profiles(user_id,address,city,lat,lng,diet,budget_paise,flat,landmark)
+    VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+    flat=excluded.flat,landmark=excluded.landmark,address=excluded.address,city=excluded.city,lat=excluded.lat,lng=excluded.lng,
     diet=excluded.diet,budget_paise=excluded.budget_paise`)
-    .run(user,p.address ?? null,p.city,p.lat ?? null,p.lng ?? null,p.diet,toPaise(p.budget));
+    .run(user,p.address ?? null,p.city,p.lat ?? null,p.lng ?? null,p.diet,toPaise(p.budget),p.flat??null,p.landmark??null);
   db.prepare('DELETE FROM profile_allergens WHERE user_id=?').run(user);
   const add = db.prepare('INSERT INTO profile_allergens(user_id,allergen) VALUES (?,?)');
   for (const name of p.allergens) add.run(user,name);
 }
 
 export function readProfile(db: DatabaseSync, user: number): Profile {
-  const row = db.prepare('SELECT address,city,lat,lng,diet,budget_paise FROM profiles WHERE user_id=?').get(user);
+  const row = db.prepare('SELECT flat,landmark,address,city,lat,lng,diet,budget_paise FROM profiles WHERE user_id=?').get(user);
   if (!row) throw new Error('Missing profile');
   const allergens = db.prepare('SELECT allergen FROM profile_allergens WHERE user_id=? ORDER BY allergen')
     .all(user).map(r => String(r.allergen));
-  return { address: row.address as string|null, city: String(row.city),
+  return { ...(row.flat?{flat:String(row.flat)}:{}),...(row.landmark?{landmark:String(row.landmark)}:{}),
+    address: row.address as string|null, city: String(row.city),
     lat: row.lat as number|null, lng: row.lng as number|null,
     diet: row.diet as Profile['diet'], budget: Number(row.budget_paise)/100, allergens };
 }
@@ -87,12 +90,16 @@ export function present(db: DatabaseSync, p: Profile) {
 export function updateProfile(db: DatabaseSync, user: number, changes: Partial<Profile>) {
   const previous = readProfile(db,user);
   const next = {...previous,...changes};
+  if(next.city!==previous.city){
+    if(changes.flat===undefined)next.flat=null;
+    if(changes.landmark===undefined)next.landmark=null;
+  }
   if (next.city !== previous.city && changes.address === undefined) next.address = null;
   if ((next.city !== previous.city || next.address !== previous.address) && changes.lat === undefined) {
     next.lat = next.lng = null;
   }
   saveProfile(db,user,next);
   db.prepare('DELETE FROM confirmations WHERE user_id=? AND used_at IS NULL').run(user);
-  return present(db,next);
+  return present(db,readProfile(db,user));
 }
 

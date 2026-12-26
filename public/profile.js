@@ -47,6 +47,8 @@ export async function openProfile(api,onSave){
     currency.format(saved.budget),saved.allergens.length?'Excludes '+names(saved.allergens):'No exclusions'].join(' · ');
   city.value=saved.city;
   address.value=saved.address??'';
+  const extra=['flat','landmark'];
+  for(const key of extra)form.elements[key].value=saved[key]??'';
   budget.value=String(saved.budget);
   diet.value=saved.diet;
   const error=$('settingsError');
@@ -56,6 +58,10 @@ export async function openProfile(api,onSave){
   function changes(){
     const data={};
     if(saved.city!==city.value)data.city=city.value;
+    for(const key of extra){
+      const value=form.elements[key].value.trim()||null;
+      if(value!==(saved[key]??null))data[key]=value;
+    }
     const trimmed=address.value.trim()||null;
     if(saved.address!==trimmed)data.address=trimmed;
     if(saved.diet!==diet.value)data.diet=diet.value;
@@ -130,6 +136,7 @@ export async function openProfile(api,onSave){
     error.textContent='';
     budget.removeAttribute('aria-invalid');
     if(e.target===city){
+      for(const key of extra)if(form.elements[key].value.trim()===saved[key])form.elements[key].value='';
       if(address.value.trim()===saved.address)address.value='';
       resetLocation();
     }else if(e.target===address)resetLocation();

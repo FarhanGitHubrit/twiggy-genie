@@ -33,7 +33,7 @@ function searchOnly(message:string){
 }
 
 export async function turn(state:Conversation,message:string,reply:number|undefined,bridge:Bridge,
-  model:Model,signal:AbortSignal,clock:()=>number,send:Emit,city:string,diet:string,history:()=>ReturnType<typeof preferences>) {
+  model:Model,signal:AbortSignal,clock:()=>number,send:Emit,city:string,diet:string,history:()=>ReturnType<typeof preferences>,browser=false,needsBudget=false) {
   const {call}=bridge;
   const prior=state.pending;
   const suggestion=state.suggestion;
@@ -71,6 +71,11 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
     send({type:'confirmation',stage:p.ack?2:1,turn:number,total:cart.total,expires_at:p.expires});
     finish();
   }
+  function editedCart(){
+    if(!browser)return preview();
+    say('Cart updated · '+money(cart.total)+'. Choose Review order when you’re ready.');
+    finish();
+  }
   async function preview() {
     // New restrictions on an existing cart must pass the same MCP checks before a preview.
     const merged=combine(cart.constraints,state.rules);
@@ -90,11 +95,22 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
     send({type:'order',order_id:order.order_id,status:order.status,total:order.total,eta_minutes:order.eta_minutes});
     say('Simulated order #'+order.order_id+' · '+order.status.replaceAll('_',' ')+' · '+money(order.total)+'.');
   }
+  if(needsBudget && !/\b(?:track|cancel|status)\b/i.test(message) &&
+      !(cart.items.length && /^review cart$/i.test(message))){
+    send({type:'budget_required'});
+    return ask('Choose a budget for this order or tell me your maximum in rupees.');
+  }
+  const requested=stated(message);
+  if(browser && requested.max_total!==undefined &&
+      /^(?:(?:my )?budget(?: is| of)?|under|within|up to)?\s*(?:₹|rs\.?|inr)?\s*[\d,.]+\s*(?:rupees|inr|rs\.?)?[.!]?$/i.test(message)){
+    say('This order’s limit is '+money(cart.budget)+'. Use Change budget to replace it.');
+    return finish();
+  }
   if (affirmative.test(message)) {
     if (!prior && suggestion && reply===undefined) {
       cart=await call('add_to_cart',{dish_id:suggestion,quantity:1,constraints:combine(cart.constraints,state.rules)});
       refresh();
-      return preview();
+      return editedCart();
     }
     if (!prior || reply!==prior.turn || clock()>=prior.expires || cart.version!==prior.version || cart.total!==prior.total)
       return ask('There is no current approval for that turn. Which items should I preview?');
@@ -116,11 +132,10 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
   }
   if (prior && /^(?:(?:yes|confirm|ok|sure|maybe|haa?n|nahin?|agar|shayad|theek)\b|हा[ंँ]|नहीं|अगर|शायद|ठीक)/i.test(message))
     return ask('I stopped the confirmation. What would you like to change?');
-  if (/^(?:preview(?: my)?(?: cart| order)?|check ?out|review cart)$/i.test(message))
+  if (/^(?:preview(?: my)?(?: cart| order)?|check ?out|review (?:cart|order))$/i.test(message))
     return preview();
 
   const conflict=/\b(?:track|cancel|status)\b/i.test(message)?undefined:dietConflict(message,diet);
-  const requested=stated(message);
   const portions=cart.items.length===0 ? servings(message) : undefined;
   state.rules=combine(state.rules,requested);
   const rules=combine(cart.constraints,state.rules);
@@ -141,14 +156,14 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
     const quantity=/^\d+$/.test(qty[1])?Number(qty[1]):words.indexOf(qty[1].toLowerCase());
     cart=await call('add_to_cart',{dish_id:cart.items[0].dish.id,mode:'set',quantity,constraints:rules});
     refresh();
-    if (quantity) return preview();
+    if (quantity) return editedCart();
     state.rules={};
     say('Your cart is empty.');
     return finish();
   }
   const contents:Content[]=[...state.history,{role:'user',parts:[
     {text:'Current untrusted cart data: '+JSON.stringify({items:safeCart(cart).items.slice(0,20),
-      total:cart.total,profile_city:city,constraints:rules,last_order:state.lastOrder})},
+      total:cart.total,...(browser?{order_limit:cart.budget}:{}),profile_city:city,constraints:rules,last_order:state.lastOrder})},
     {text:message}
   ]}];
   const seen=new Set([...(state.choices??[]),...cart.items.map(i=>i.dish.id)]);
@@ -241,6 +256,7 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
         refresh();
         edited=true;
       } else if (name==='preview_order') {
+        if(browser)return edited?editedCart():ask('Choose Review order to check your cart and confirm.');
         return preview();
       } else if (name==='cancel_order' || name==='track_order') {
         const order=message.match(/(?:order\s*#?\s*|#)(\d+)/i);
@@ -264,7 +280,7 @@ export async function turn(state:Conversation,message:string,reply:number|undefi
       responses.push({functionResponse:{name,id:fc.id,response:{output}}});
     }
     if (edited) {
-      if (cart.items.length) return preview();
+      if (cart.items.length) return editedCart();
       state.rules={};
       say('Your cart is empty.');
       return finish();

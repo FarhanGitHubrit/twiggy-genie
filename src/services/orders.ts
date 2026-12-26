@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { checked, advance } from './cart.ts';
+import { checked, advance, selected } from './cart.ts';
 import { CommerceError, type Context } from './catalog.ts';
 
 export const secret = () => randomBytes(32).toString('base64url');
@@ -25,6 +25,7 @@ export function preview(ctx:Context, now:number, group?:GroupCheckout) {
 
 export function place(ctx:Context, input:z.output<typeof consent>, now:number, group?:GroupCheckout) {
   const {db,user} = ctx;
+  if(!group && ctx.browser && selected(ctx)===null)throw new CommerceError('Choose an order budget first');
   const hash = digest(input.confirmation_id);
   const record = db.prepare(`SELECT cart_version,snapshot_hash,challenge_hash,expires_at FROM confirmations
     WHERE user_id=? AND id_hash=? AND used_at IS NULL AND expires_at>? AND group_id IS ?`).get(user,hash,now,group?.id??null);
@@ -55,6 +56,7 @@ export function place(ctx:Context, input:z.output<typeof consent>, now:number, g
   if (used.changes!==1) throw new CommerceError('Confirmation unavailable');
   if (!group) {
     db.prepare('DELETE FROM cart_items WHERE user_id=?').run(user);
+    db.prepare('UPDATE carts SET active_paise=NULL WHERE user_id=?').run(user);
     advance(ctx,{});
   }
   return track(ctx,order,now);

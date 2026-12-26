@@ -1,7 +1,7 @@
 ﻿import type { RequestHandler } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { authenticate } from '../services/auth.ts';
+import { authenticate, browserSession } from '../services/auth.ts';
 import { createMcpServer } from './tools.ts';
 
 export function mcpHttp(db:DatabaseSync,clock:()=>number,publicOrigin=process.env.MCP_PUBLIC_ORIGIN):RequestHandler {
@@ -26,7 +26,7 @@ export function mcpHttp(db:DatabaseSync,clock:()=>number,publicOrigin=process.en
       res.set('Allow','POST');
       return res.sendStatus(405);
     }
-    const server = createMcpServer(db,user,clock);
+    const server = createMcpServer(db,user,clock,browserSession(db,req.get('Authorization')!));
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator:undefined,enableJsonResponse:true,maxRequestBodySize:64*1024
     });

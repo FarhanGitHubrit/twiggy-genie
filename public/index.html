@@ -63,21 +63,31 @@
 </section>
 <div id="cartToast" class="addToast" role="status" aria-atomic="true"></div>
 <section id="workspace" hidden>
+  <aside id="side">
+    <button id="menuToggle" aria-label="Toggle navigation" aria-controls="navigation" aria-expanded="true">☰</button>
+    <div id="navigation" role="navigation" aria-label="Workspace">
+      <button id="newChat" aria-describedby="resetScope">＋ New chat</button>
+      <button id="chatLink">Chat with Genie</button>
+      <button id="historyLink">Order history</button>
+      <button id="savedLink">Saved carts</button>
+      <button id="groups">Group orders</button>
+      <button id="profileLink">Profile</button>
+    </div>
+  </aside>
+  <dialog id="mobileMenu" aria-label="Navigation"><button id="closeMenu">Close menu</button></dialog>
   <button id="cartToggle" aria-controls="cartPanel" aria-expanded="false">Cart</button>
   <section id="chat" aria-label="Chat with Genie">
     <div id="shortcuts">
-      <button id="newChat" title="Clear chat and pending approval. Keep profile, cart and orders." aria-describedby="resetScope">＋ New chat</button>
       <button id="usual"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v6h6M4 12a8 8 0 1 1 2 6m6-11v5l3 2"/></svg>My usual</button>
       <button id="meal" aria-label="Suggest a meal now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19h20M4 16a8 8 0 0 1 16 0ZM12 8V5m-2 0h4"/></svg>Meal ideas</button>
-      <button id="groups"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 5a3.5 3.5 0 0 1 0 7m2 2q4 2 4 6"/></svg>Group orders</button>
     </div>
-    <span id="resetScope" hidden>Clears chat and pending approval. Keeps profile, cart, orders and tracking.</span>
+    <span id="resetScope" hidden>Clears chat and pending approval. Keeps profile, cart, orders and tracking. Resets the order limit if your cart is empty.</span>
     <div id="messages" role="log" aria-live="polite" aria-label="Conversation" tabindex="0">
       <div id="welcome">
         <img src="/chef.svg" alt="" width="620" height="480">
         <h1>What are you <em>craving?</em></h1>
         <p>Tell me what sounds good, your budget or how soon you want to eat.</p>
-        <div id="ideas"><button id="ideaDiet">Vegetarian picks</button><button id="ideaPrice">Within my budget</button><button id="ideaTime">Within 30 min</button></div>
+        <div id="ideas"><button id="ideaDiet">Vegetarian picks</button><button id="ideaPrice">Choose budget</button><button id="ideaTime">Within 30 min</button></div>
       </div>
     </div>
     <dialog id="approval" aria-labelledby="question" hidden>
@@ -108,8 +118,19 @@
       <p class="footnote">Simulated orders only. Keep your address in Profile.</p>
     </form>
   </section>
-  <aside id="cartPanel" aria-label="Cart and orders" tabindex="-1">
-    <section id="status" aria-label="Order progress" hidden></section>
+  <aside id="compact" aria-label="Current order">
+    <div class="bar"><h2>Your cart</h2><button id="viewCart">View cart</button></div>
+    <div id="miniLines" aria-live="polite"></div>
+    <button id="miniBudget">Choose budget</button>
+    <button id="miniReview" class="primary">Review order</button>
+    <section id="tracking"><section id="status" aria-label="Order progress" hidden></section></section>
+  </aside>
+  <dialog id="library" aria-labelledby="libraryTitle">
+    <div class="bar"><h2 id="libraryTitle"></h2><button id="closeLibrary">Close</button></div>
+    <p id="libraryNote" role="status"></p><div id="entries"></div>
+  </dialog>
+  <dialog id="cartPanel" aria-label="Cart and orders" tabindex="-1">
+    <button id="closeCart">Back to chat</button>
     <div class="bar"><h2>Your cart</h2><span id="count"></span></div>
     <div class="budgetBar"><span id="cartLimit"></span><button id="changeBudget">Change budget</button></div>
     <div id="emptyCart">
@@ -120,12 +141,17 @@
     <p id="cartMessage" role="status"></p>
     <div id="lines"></div>
     <div id="totals"></div>
+    <form id="saveDraft">
+      <label>Cart name<input id="draftName" required maxlength="80" placeholder="e.g. Friday lunch"></label>
+      <div class="cartActions"><button>Save for later</button><button type="button" id="clearOrder">Clear order</button></div>
+      <small>Saving moves these dishes to Saved carts and starts a fresh order.</small>
+    </form>
     <p class="footnote">You confirm before any simulated order is placed.</p>
     <div id="cartFooter">
       <div class="item"><strong>Total</strong><span id="cartTotal"></span></div>
       <button class="primary" id="preview" disabled>Review order</button>
     </div>
-  </aside>
+  </dialog>
   <dialog id="catalog" aria-labelledby="browseTitle">
     <div class="bar"><h2 id="browseTitle">Browse dishes</h2><button id="backCart" class="primary">View cart</button></div>
     <div class="budgetBar"><span id="browseLimit"></span><button id="browseBudget">Change budget</button></div>
@@ -149,11 +175,11 @@
   <dialog id="budgetDialog" aria-labelledby="budgetTitle">
     <form id="budgetForm" novalidate>
       <h2 id="budgetTitle">Change budget</h2>
-      <p id="savedDefault"></p>
+      <p id="savedDefault"></p><button type="button" id="useDefault">Use saved default</button>
       <label>New maximum (₹)
         <input id="newBudget" inputmode="decimal" autocomplete="off" required aria-describedby="defaultHelp budgetError">
       </label>
-      <p id="defaultHelp" class="small">Save updates your default for future orders. A lower limit set in chat or for this order still applies.</p>
+      <p id="defaultHelp" class="small">Save replaces the limit for this order, including any tighter chat budget. Your default stays the same.</p>
       <p id="budgetError" class="error" role="alert"></p>
       <div class="cartActions">
         <button type="button" id="clearBudget">Clear</button>
@@ -188,7 +214,9 @@
         <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Delivery</h3>
         <div class="deliveryFields">
           <label>City<select name="city" id="deliveryCity"></select></label>
-          <label>Saved address (optional)<input name="address" placeholder="Street, building or flat" maxlength="500" autocomplete="street-address"></label>
+          <label>House / flat (optional)<input name="flat" maxlength="120"></label>
+          <label>Landmark (optional)<input name="landmark" maxlength="180"></label>
+          <label>Street / saved address (optional)<input name="address" placeholder="Street, building or flat" maxlength="500" autocomplete="street-address"></label>
         </div>
         <p>Saving an address doesn’t set your map location. City-only ETAs use the average location of restaurants in your city.</p>
         <div class="locationActions">
@@ -210,7 +238,7 @@
         <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="15" rx="3"/><path d="M3 7V5q0-2 3-2h12v3m4 5h-6a2 2 0 0 0 0 5h6"/></svg>Spending</h3>
         <label for="budgetINR">Default order budget (INR)</label>
         <div class="amount"><span aria-hidden="true">₹</span><input id="budgetINR" name="budget" type="number" min="0.01" step="0.01" inputmode="decimal" required aria-describedby="budgetHelp settingsError"></div>
-        <p id="budgetHelp">Genie uses the lower of your default budget and any tighter order limit. Group orders use the host’s budget.</p>
+        <p id="budgetHelp">Use this default when choosing an order budget. Group orders use the host’s default.</p>
       </section>
     </div>
     <div class="settingsFoot">

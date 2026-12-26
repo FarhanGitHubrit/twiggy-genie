@@ -19,6 +19,14 @@ function digest(token: string) {
   return createHash('sha256').update(token).digest('hex');
 }
 
+export function markBrowser(db:DatabaseSync,token:string){
+  db.prepare('UPDATE sessions SET browser=1 WHERE token_hash=? AND browser=0').run(digest(token));
+}
+
+export function browserSession(db:DatabaseSync,header:string){
+  return db.prepare('SELECT browser FROM sessions WHERE token_hash=?').get(digest(header.slice(7)))?.browser===1;
+}
+
 export function revoke(db:DatabaseSync,token:string) {
   db.prepare('DELETE FROM sessions WHERE token_hash=?').run(digest(token));
 }

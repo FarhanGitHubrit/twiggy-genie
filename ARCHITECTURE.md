@@ -182,3 +182,20 @@ POST /api/session/signup and /api/session/login use the same validation, scrypt 
 Session endpoints and cookie-authenticated writes require the matching Origin and X-Twiggy-Client browser header. No cross-origin access is enabled. An explicit Authorization header takes precedence even when invalid. External /api/auth and evaluator token responses stay unchanged. The MCP endpoint accepts only bearer credentials. The server supplies the validated credential to its own MCP bridge and revalidates it during live tracking. The frontend stores no credential in Web Storage.
 
 POST /api/session/logout deletes the current session digest and expires its cookie. Expired or revoked cookies receive a 401 and a clearing cookie on validation. Reload does not extend server expiry. Browser tabs sharing one cookie jar share a login. Regular and private contexts use separate jars.
+
+## Phase 8E personal order state
+
+Migration 5 adds nullable carts.active_paise, sessions.browser, optional profiles.flat and profiles.landmark, and the indexed saved_carts table. profiles.address retains the original street text. Upgrading preserves cart revisions and limits_json. Existing carts initially have no selected amount. Saved rows contain owner, name, timestamp, city, previous effective budget, constraints and a snapshot of dish IDs, names, restaurant names, quantities and prices. No confirmation or session credential is copied.
+
+Browser sessions are marked at login. Legacy cookies require an account with credentials. The authenticated MCP bridge reads that flag from the session digest. Tool definitions and arguments stay unchanged. Only authenticated user actions can set active_paise. A recognized explicit amount in chat can initialize it. The server persists stricter chat limits before model generation, even with an empty cart. A budget form save replaces the monetary ceiling while retaining other constraints. Credentialless evaluators retain their profile ceiling. A separate bearer login to the same account also respects a lower active cap. Group summaries still use the host default.
+
+GET /api/cart includes selected_budget for cookie sessions. Null means no personal selection. For compatibility, direct API staging and preview can use the profile fallback in this state. Browser checkout always requires a selection and the UI requests one before adding. Review uses the existing chat preview and turn-bound consent. A personal placement clears lines, limits and selection in the same transaction. Profile, cart and limit changes invalidate pending previews. Address fields stay in profile and local review data. Chat privacy checks cannot recognize every possible personal detail in free text.
+
+| Authenticated route under /api | Behavior |
+| --- | --- |
+| POST cart/budget, cart/clear, cart/save | Select an INR budget, discard the current order or move it into a named draft |
+| GET cart/saved, DELETE cart/saved/:id | List or delete the owner’s snapshots |
+| GET orders | Resolve status through the existing owner-scoped lifecycle for each recorded order |
+| POST cart/saved/:id/restore, orders/:id/reorder | Load a draft using current catalog data, with explicit replace for a nonempty cart |
+
+The new personal cart POST routes require browser authentication, origin and client checks, and If-Match with the quoted cart version. The server checks ownership and revision within BEGIN IMMEDIATE. Restore combines saved and current constraints and uses the existing cart summary, city, diet, allergy, availability, price, travel time and budget checks. Any blocked or missing line rolls back the entire operation. A successful load returns repriced dish names and the current cart. Reorders use recorded dish IDs and quantities with current restrictions. History and drafts are unpaginated for this local application. Reading history advances simulated statuses and can grow more expensive as order count increases. Live tracking supports one selected stream per user.

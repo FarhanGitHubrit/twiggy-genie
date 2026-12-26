@@ -11,7 +11,7 @@ import express from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { transaction } from '../database/db.ts';
-import { authenticate, hashPassword, login, register, revoke } from '../services/auth.ts';
+import { authenticate, hashPassword, login, markBrowser, browserSession, register, revoke } from '../services/auth.ts';
 import { evaluation, paired, patch, present, profile, readProfile, updateProfile } from '../services/profiles.ts';
 
 const credentials = z.strictObject({
@@ -37,6 +37,7 @@ export function createApp(db: DatabaseSync, clock:()=>number = Date.now, model:M
   function browserLogin(req:express.Request,res:express.Response,token:string) {
     const previous=cookieToken(req);
     if(previous) revoke(db,previous);
+    markBrowser(db,token);
     res.cookie(cookieName,token,options(req)).json({ok:true});
   }
   app.disable('x-powered-by');
@@ -94,6 +95,13 @@ export function createApp(db: DatabaseSync, clock:()=>number = Date.now, model:M
     const user = authenticate(db,authorization);
     if(!user && token) res.clearCookie(cookieName,options(req));
     if (!user) return res.status(401).json({error:'Unauthorized'});
+    // Pre-v5 cookies can belong only to accounts with credentials. Never upgrade an evaluator token.
+    if(token && !browserSession(db,authorization!)){
+      if(!db.prepare('SELECT 1 FROM users WHERE id=? AND email IS NOT NULL').get(user))
+        return res.status(401).json({error:'Unauthorized'});
+      markBrowser(db,token);
+    }
+    res.locals.browser=!!token;
     res.locals.user = user;
     res.locals.authorization = authorization;
     next();

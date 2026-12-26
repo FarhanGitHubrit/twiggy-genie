@@ -10,8 +10,8 @@ export class CommerceError extends Error {
   }
 }
 
-export function context(db: DatabaseSync, user: number) {
-  return {db,user,customer:present(db,readProfile(db,user))};
+export function context(db: DatabaseSync, user: number,browser=false) {
+  return {db,user,browser,customer:present(db,readProfile(db,user))};
 }
 export type Context = ReturnType<typeof context>;
 

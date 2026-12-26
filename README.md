@@ -2,7 +2,7 @@
 
 AI Engineer challenge due Dec 27, 11:59 PM IST. Phase 5 adds the Genie web assistant to authenticated REST profiles and simulated commerce over REST and MCP. All orders are local simulations. See [ARCHITECTURE.md](ARCHITECTURE.md) for the remaining mandatory contract.
 
-[Phase 6 evaluation and reproduction](#phase-6-evaluation) · [Full report](eval-results/full/report.md) · [Walkthrough](eval-results/WALKTHROUGH.md)
+[Current browser workflow](#phase-8e-personal-orders) · [Phase 6 evaluation and reproduction](#phase-6-evaluation) · [Full report](eval-results/full/report.md) · [Walkthrough](eval-results/WALKTHROUGH.md)
 
 ## Windows PowerShell
 
@@ -445,3 +445,17 @@ GET /api/cart/dishes adds optional min, max and sort (recommended, cheap, expens
 Before the change, a synthetic Chrome session reproduced the ₹28 block, 209 eligible dishes after removal and the closed drawer with ₹14 remaining after adding Medu Vada. Check profile opened in that run. After the change, isolated Chrome sessions at 1366, 375 and 320 pixels wide verified focus, keyboard Tab, invalid input, Cancel, the ₹300 to ₹600 change, stale preview rejection, two dishes totalling ₹558, ₹42 left and a ₹367.75 overage after saving ₹190.25. Checks also covered search, price filters, sorting, empty history, refreshed suggestions and adding a suggestion. A ₹2,900.75 default allowed review of ₹2,176 and a separate second confirmation which was declined. No orders were placed in these follow-up checks. Browser verification used synthetic in-memory fixtures and viewport emulation. Physical devices, screen readers, live Gemini and the full evaluation were not exercised.
 
 The follow-up build passed on Node 24.22.0. All 85 tests passed with zero skips, including three new regressions for filtering, saved budgets and conversation-scoped suggestion limits.
+
+## Phase 8E personal orders
+
+These are the current browser workflows. The earlier phase sections record behavior and verification at the time.
+
+1. Sign in, then use **Choose budget** or state a maximum in chat. Enter a positive INR amount with at most two decimal places, or select **Use saved default** and Save. An order can have a different limit from Profile. A tighter chat request persists across reloads. For example, “under ₹600” permits ₹599.99. Use **Change budget** to explicitly replace an existing order limit. Profile edits change the saved default separately.
+2. Open **View cart** on desktop or **Cart** on mobile. Browse eligible dishes, edit quantities or remove items. The menu also opens chat, history, saved carts, group orders and Profile. Voice controls remain in the composer. **New chat** discards pending chat consent. An empty cart loses its order limit. A nonempty cart retains its contents and restrictions.
+3. **Save for later** moves a named cart into Saved carts and clears the current order. **Clear order** discards the active cart and limits. To restore or reorder, choose a current budget and select **Restore** or **Reorder**. If prompted for a budget, select the action again after saving. Replacing a nonempty cart requires confirmation. Check the current prices, eligibility and ETA. A failed restore leaves the previous cart intact. Restored copies remain in Saved carts until deleted.
+4. **Review order** opens the consent drawer. Verify quantities, restaurants, line prices, total, budget, remaining amount, delivery details and ETA. **Edit delivery** opens Profile for optional house or flat, street and landmark details. Saving a street address does not geocode it. Check the ETA source and review again after edits. Confirm explicitly within five minutes. Above ₹2,000, review the amount and confirm a second time. The simulation charges no payment.
+5. Placement clears the personal cart and active budget. **Order history** shows the account’s recorded orders and current status. **Track order** selects the live timeline. Refresh resumes the newest active order. Group members use Group orders for shared receipts.
+
+The evaluator still uses its profile ceiling. The eight MCP tools and existing bearer workflows remain available. See [Architecture](ARCHITECTURE.md#phase-8e-personal-order-state) for migration and API details.
+
+Verification on Node 24.22.0 passed the build and all 103 tests, including the 95 baseline tests. The eight additions in tests/lifecycle.test.ts cover schema upgrade, owner isolation, budget selection and reset, saved-cart validation, privacy and consent, evaluator limits, groups and multi-turn chat. See AI_USAGE.md for the Chrome checks and exclusions.
